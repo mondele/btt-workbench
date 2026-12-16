@@ -6,7 +6,7 @@ unit WBImport;
    repo) into targetTranslations: place it if new, else check and merge or
    overwrite, as BTT-Writer Desktop 1.6.0 does. Shared by the modules that
    import. See ModTStudioImport for the BTT-Writer rules followed:
-   project format 8 (v7 upgraded), branch master, merge by commit hash with
+   project format 8 (v6 and v7 upgraded), branch master, merge by commit hash with
    Desktop-readable conflict markers committed, overwrite keeping a backup,
    and a preflight (git merge-tree in a throwaway shared bare clone) that
    never touches the existing project. With Simulate, a check of several
@@ -16,7 +16,7 @@ unit WBImport;
 interface
 
 uses
-  Classes, SysUtils, fpjson, WBGit, WBReporter;
+  Classes, SysUtils, fpjson, WBGit, WBReporter, WBSources;
 
 const
   ProjectManifestVersion = 8;
@@ -51,6 +51,28 @@ function IsRepo(const Dir: string): Boolean;
 { git add --all and commit, with a fallback identity if none is set. }
 function CommitAll(const RepoDir, Message: string): Boolean;
 function RunGitCommitting(const RepoDir: string; const Args: array of string): TGitResult;
+type
+  { What Desktop's migrateV6 moves in a project marked format version 6. }
+  TV6Layout = record
+    TitleFolder: Boolean;  // 00/, the book title, which version 7 calls front/
+    LastChapter: string;   // highest numbered chapter folder, '00' if none
+    ChapterEnd: Boolean;   // <LastChapter>/00.txt, filed under the chapter's
+                           // last chunk from version 7 on
+  end;
+
+function V6Layout(const Dir: string): TV6Layout;
+{ False: nothing to move, only the number is old. BTT-Writer Desktop before
+  1.6.0 marked every new project (USFM imports too) as version 6. }
+function IsOldV6Layout(const Layout: TV6Layout): Boolean;
+{ Desktop 1.6.0 migrateV6 on the project copy at Dir: moves 00/ to front/
+  and <last chapter>/00.txt to that chapter's last chunk in en_<book>_ulb,
+  renames them in finished_chunks, and bumps the version to 7. Does nothing
+  unless the version is 6. Where Desktop would overwrite a file with
+  different text, or the source chunking is missing (Sources may be nil
+  when ChapterEnd is False), it reports an error, changes nothing and
+  returns False. }
+function MigrateV6(const Dir: string; Manifest: TJSONObject;
+  Sources: TSourceLibrary; R: TWBReporter): Boolean;
 function MigrateV7(Manifest: TJSONObject): Boolean;
 function MergeManifests(Local, Imported: TJSONObject;
   const Conflicted: TStringArray): TJSONObject;
@@ -95,7 +117,7 @@ function CleanPackageGit(const Root: string; R: TWBReporter): Boolean;
 implementation
 
 uses
-  WBJson, WBFiles, WBProject;
+  WBJson, WBFiles, WBProject, WBDataPaths;
 
 resourcestring
   rsGitNotFolder = 'The package holds a .git that is not a folder (%s); git ' +
@@ -126,6 +148,22 @@ resourcestring
   rsOldProjectVersion = '%s is an older project format (version %s). Import it ' +
     'with BTT-Writer, which can upgrade it. Skipped.';
   rsMigratedV7 = 'Upgraded the project format from version 7 to 8, as BTT-Writer does.';
+  rsMigratedV6Number = 'Upgraded the project format from version 6 to 8. Only ' +
+    'the number was old: BTT-Writer before 1.6.0 marked new projects as version 6.';
+  rsMigratedV6 = 'Upgraded the project format from version 6 to 8, as BTT-Writer does.';
+  rsV6MovedTitle = 'Moved the book title from 00/ to front/.';
+  rsV6MovedEnd = 'Moved %s/00.txt to %s/%s.txt, the chapter''s last chunk in %s.';
+  rsV6NoSource = 'Version 6 keeps the end of the last chapter in %s/00.txt; ' +
+    'BTT-Writer files it under that chapter''s last chunk in %s, which is ' +
+    'neither downloaded nor bundled with BTT-Writer (or has no chapter %s). ' +
+    'Import it with BTT-Writer. Skipped.';
+  rsV6Clash = 'Upgrading from version 6 would put %s over %s, which has ' +
+    'different text (BTT-Writer would overwrite it). Compare them by hand, or ' +
+    'import it with BTT-Writer. Skipped.';
+  rsV6MoveFailed = 'Could not move %s to %s. Skipped.';
+  rsV6TitleFolders = 'The version 6 title folder 00/ has folders in it, which ' +
+    'BTT-Writer does not expect. Look at it by hand, or import it with ' +
+    'BTT-Writer. Skipped.';
   rsRenamedBranch = 'Renamed the package''s branch "%s" to "master", which BTT-Writer expects.';
   rsNewProjectVersion = '%s uses a newer project format (version %s) than this ' +
     'tool knows. Skipped.';
@@ -308,6 +346,231 @@ begin
     Exit(False);
   R := RunGitCommitting(RepoDir, ['commit', '-q', '-m', Message]);
   Result := R.ExitCode = 0;
+end;
+
+function IsChapterName(const Name: string): Boolean;
+var
+  C: Char;
+begin
+  if Name = '' then
+    Exit(False);
+  for C in Name do
+    if not (C in ['0'..'9']) then
+      Exit(False);
+  Result := StrToIntDef(Name, 0) > 0;
+end;
+
+function V6Layout(const Dir: string): TV6Layout;
+var
+  SR: TSearchRec;
+  Base: string;
+begin
+  Result := Default(TV6Layout);
+  Result.LastChapter := '00';
+  Base := IncludeTrailingPathDelimiter(Dir);
+  if FindFirst(Base + AllFilesMask, faDirectory, SR) = 0 then
+  try
+    repeat
+      if (SR.Attr and faDirectory) = 0 then
+        Continue;
+      if SR.Name = '00' then
+        Result.TitleFolder := True
+      else if IsChapterName(SR.Name) and
+              (StrToInt(SR.Name) > StrToIntDef(Result.LastChapter, 0)) then
+        Result.LastChapter := SR.Name;
+    until FindNext(SR) <> 0;
+  finally
+    FindClose(SR);
+  end;
+  Result.ChapterEnd := FileExists(Base + Result.LastChapter + PathDelim + '00.txt');
+end;
+
+function IsOldV6Layout(const Layout: TV6Layout): Boolean;
+begin
+  Result := Layout.TitleFolder or Layout.ChapterEnd;
+end;
+
+function FileBytes(const FileName: string): RawByteString;
+var
+  F: TFileStream;
+begin
+  Result := '';
+  F := TFileStream.Create(FileName, fmOpenRead or fmShareDenyNone);
+  try
+    SetLength(Result, F.Size);
+    if F.Size > 0 then
+      F.ReadBuffer(Result[1], F.Size);
+  finally
+    F.Free;
+  end;
+end;
+
+{ True if Dest is missing or holds the same bytes as Source: moving Source
+  there loses nothing. }
+function SafeToMove(const Source, Dest: string): Boolean;
+begin
+  Result := not FileExists(Dest) or (FileBytes(Source) = FileBytes(Dest));
+end;
+
+{ Moves Source to Dest, which SafeToMove allowed. }
+function MoveOver(const Source, Dest: string): Boolean;
+begin
+  if FileExists(Dest) then
+    Result := DeleteFile(Source)
+  else
+    Result := RenameFile(Source, Dest);
+end;
+
+{ Highest numbered chunk of Chapter in a source, as migrateV6 picks it
+  (starting from '01'); '' if the source has no such chapter. }
+function LastSourceChunk(Src: TSourceChunking; const Chapter: string): string;
+var
+  C: TSourceChunk;
+begin
+  Result := '';
+  for C in Src.Chunks do
+    if StrToIntDef(C.Chapter, -1) = StrToIntDef(Chapter, -2) then
+    begin
+      if Result = '' then
+        Result := '01';
+      if StrToIntDef(C.Chunk, 0) > StrToIntDef(Result, 0) then
+        Result := C.Chunk;
+    end;
+end;
+
+{ migrateV6's finished_chunks edit: OldId out, NewId in at the start or
+  the end (not twice). }
+procedure RenameFinished(Manifest: TJSONObject; const OldId, NewId: string;
+  AtStart: Boolean);
+var
+  Data: TJSONData;
+  Arr: TJSONArray;
+  I, Found: Integer;
+begin
+  Data := Manifest.Find('finished_chunks');
+  if not (Data is TJSONArray) then
+    Exit;
+  Arr := TJSONArray(Data);
+  Found := -1;
+  for I := 0 to Arr.Count - 1 do
+    if (Arr.Items[I].JSONType = jtString) and (Arr.Strings[I] = OldId) then
+    begin
+      Found := I;
+      Break;
+    end;
+  if Found < 0 then
+    Exit;
+  Arr.Delete(Found);
+  for I := 0 to Arr.Count - 1 do
+    if (Arr.Items[I].JSONType = jtString) and (Arr.Strings[I] = NewId) then
+      Exit;
+  if AtStart then
+    Arr.Insert(0, TJSONString.Create(NewId))
+  else
+    Arr.Add(NewId);
+end;
+
+function MigrateV6(const Dir: string; Manifest: TJSONObject;
+  Sources: TSourceLibrary; R: TWBReporter): Boolean;
+var
+  Layout: TV6Layout;
+  Base, TitleDir, FrontDir, Container, Chunk, EndFrom, EndTo: string;
+  Src: TSourceChunking;
+  Titles: TStringList;
+  SR: TSearchRec;
+  Name: string;
+begin
+  Result := True;
+  if StrToIntDef(StrField(Manifest, 'package_version'), 0) <> 6 then
+    Exit;
+  Base := IncludeTrailingPathDelimiter(Dir);
+  Layout := V6Layout(Dir);
+  TitleDir := Base + '00' + PathDelim;
+  FrontDir := Base + 'front' + PathDelim;
+  Titles := TStringList.Create;
+  try
+    { Check everything first, so a refusal leaves the copy as it was. }
+    if Layout.ChapterEnd then
+    begin
+      Container := 'en_' + StrField(Manifest, 'project.id') + '_ulb';
+      Src := nil;
+      if Sources <> nil then
+        Src := Sources.Find(Container);
+      Chunk := '';
+      if Src <> nil then
+        Chunk := LastSourceChunk(Src, Layout.LastChapter);
+      if Chunk = '' then
+      begin
+        R.Error(Format(rsV6NoSource, [Layout.LastChapter, Container, Layout.LastChapter]));
+        Exit(False);
+      end;
+      EndFrom := Base + Layout.LastChapter + PathDelim + '00.txt';
+      EndTo := Base + Layout.LastChapter + PathDelim + Chunk + '.txt';
+      if not SafeToMove(EndFrom, EndTo) then
+      begin
+        R.Error(Format(rsV6Clash, [Layout.LastChapter + '/00.txt',
+          Layout.LastChapter + '/' + Chunk + '.txt']));
+        Exit(False);
+      end;
+    end;
+    if Layout.TitleFolder then
+    begin
+      if FindFirst(TitleDir + AllFilesMask, faAnyFile or faDirectory, SR) = 0 then
+      try
+        repeat
+          if (SR.Name = '.') or (SR.Name = '..') then
+            Continue;
+          if (SR.Attr and faDirectory) <> 0 then
+          begin
+            R.Error(rsV6TitleFolders);
+            Exit(False);
+          end;
+          Titles.Add(SR.Name);
+        until FindNext(SR) <> 0;
+      finally
+        FindClose(SR);
+      end;
+      for Name in Titles do
+        if not SafeToMove(TitleDir + Name, FrontDir + Name) then
+        begin
+          R.Error(Format(rsV6Clash, ['00/' + Name, 'front/' + Name]));
+          Exit(False);
+        end;
+    end;
+
+    if Layout.ChapterEnd then
+    begin
+      if not MoveOver(EndFrom, EndTo) then
+      begin
+        R.Error(Format(rsV6MoveFailed, [EndFrom, EndTo]));
+        Exit(False);
+      end;
+      RenameFinished(Manifest, Layout.LastChapter + '-00',
+        Layout.LastChapter + '-' + Chunk, False);
+      R.Info(Format(rsV6MovedEnd, [Layout.LastChapter, Layout.LastChapter, Chunk,
+        Container]));
+    end;
+    if Layout.TitleFolder then
+    begin
+      ForceDirectories(FrontDir);
+      for Name in Titles do
+        if not MoveOver(TitleDir + Name, FrontDir + Name) then
+        begin
+          R.Error(Format(rsV6MoveFailed, [TitleDir + Name, FrontDir + Name]));
+          Exit(False);
+        end;
+      RemoveDir(TitleDir);
+      RenameFinished(Manifest, '00-title', 'front-title', True);
+      R.Info(rsV6MovedTitle);
+    end;
+    if IsOldV6Layout(Layout) then
+      R.Info(rsMigratedV6)
+    else
+      R.Info(rsMigratedV6Number);
+    Manifest.Integers['package_version'] := 7;
+  finally
+    Titles.Free;
+  end;
 end;
 
 { Desktop 1.6.0 migrateV7 (migrator.js): fill resource.name, default
@@ -601,7 +864,8 @@ var
   Name, Dest, Local, ErrorMsg, Version, Branch: string;
   Manifest, LocalManifest: TJSONObject;
   Info: TPreflight;
-  InSim: Boolean;
+  InSim, WasDirty: Boolean;
+  Sources: TSourceLibrary;
 begin
   Result := 1;
   if not FileExists(Src + PathDelim + 'manifest.json') then
@@ -622,7 +886,9 @@ begin
   LocalManifest := nil;
   try
     Version := StrField(Manifest, 'package_version');
-    if StrToIntDef(Version, 0) < ProjectManifestVersion - 1 then
+    { 6 and 7 are upgraded below, as Desktop does; older ones need the rest
+      of its migrator. }
+    if StrToIntDef(Version, 0) < ProjectManifestVersion - 2 then
     begin
       Ctx.Reporter.Error(Format(rsOldProjectVersion, [EntryPath, Version]));
       Exit;
@@ -657,17 +923,35 @@ begin
       CommitDate(Src)]));
 
     { The package copy is ours to change. Like Desktop's migrate step:
-      upgrade v7, then commit loose work so it is part of what gets merged. }
+      upgrade v6 and v7, then commit, loose work included, so it is part of
+      what gets merged. }
+    WasDirty := IsDirty(Src);
+    if StrToIntDef(Version, 0) = 6 then
+    begin
+      Sources := nil;
+      try
+        if V6Layout(Src).ChapterEnd then
+          Sources := TSourceLibrary.Create(LibrarySourcesPath(Ctx.TargetDir),
+            BundledSourcesPath);
+        if not MigrateV6(Src, Manifest, Sources, Ctx.Reporter) then
+          Exit;
+      finally
+        Sources.Free;
+      end;
+    end;
     if MigrateV7(Manifest) then
     begin
       WriteBttJSONFile(Src + PathDelim + 'manifest.json', Manifest);
-      Ctx.Reporter.Info(rsMigratedV7);
+      if StrToIntDef(Version, 0) = 7 then  // MigrateV6 reported the rest
+        Ctx.Reporter.Info(rsMigratedV7);
     end;
-    if IsDirty(Src) then
+    if WasDirty then
     begin
       CommitAll(Src, 'Import snapshot');
       Ctx.Reporter.Info(Pick(Ctx, rsPackageDirty, rsRepoDirty));
-    end;
+    end
+    else if IsDirty(Src) then
+      CommitAll(Src, 'Upgrade project format to ' + IntToStr(ProjectManifestVersion));
     Branch := Trim(RunGit(Src, ['symbolic-ref', '--short', 'HEAD']).Output);
     if (Branch <> '') and (Branch <> 'master') and
        (RunGit(Src, ['branch', '-m', Branch, 'master']).ExitCode = 0) then

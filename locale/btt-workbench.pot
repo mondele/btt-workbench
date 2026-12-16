@@ -987,6 +987,28 @@ msgid ""
 "is opened."
 msgstr ""
 
+#: modprojects:rsv6numberonly
+msgid ""
+"Marked as project format version 6, but already laid out as a newer version: "
+"BTT-Writer before 1.6.0 marked new projects as version 6. Only the number is "
+"old; BTT-Writer changes it when the project is opened."
+msgstr ""
+
+#: modprojects:rsv6old
+msgid ""
+"Older project format (version 6, laid out as such): %s. BTT-Writer moves it "
+"when the project is opened."
+msgstr ""
+
+#: modprojects:rsv6oldtitle
+msgid "the book title is in 00/, not front/"
+msgstr ""
+
+#: modprojects:rsv6oldend
+msgid ""
+"the end of chapter %s is in %s/00.txt, not under the chapter's last chunk"
+msgstr ""
+
 #: modprojects:rsnewformat
 msgid ""
 "Project format version %s is newer than this tool knows; checks may be "
@@ -2439,6 +2461,49 @@ msgstr ""
 
 #: wbimport:rsmigratedv7
 msgid "Upgraded the project format from version 7 to 8, as BTT-Writer does."
+msgstr ""
+
+#: wbimport:rsmigratedv6number
+msgid ""
+"Upgraded the project format from version 6 to 8. Only the number was old: "
+"BTT-Writer before 1.6.0 marked new projects as version 6."
+msgstr ""
+
+#: wbimport:rsmigratedv6
+msgid "Upgraded the project format from version 6 to 8, as BTT-Writer does."
+msgstr ""
+
+#: wbimport:rsv6movedtitle
+msgid "Moved the book title from 00/ to front/."
+msgstr ""
+
+#: wbimport:rsv6movedend
+msgid "Moved %s/00.txt to %s/%s.txt, the chapter's last chunk in %s."
+msgstr ""
+
+#: wbimport:rsv6nosource
+msgid ""
+"Version 6 keeps the end of the last chapter in %s/00.txt; BTT-Writer files "
+"it under that chapter's last chunk in %s, which is neither downloaded nor "
+"bundled with BTT-Writer (or has no chapter %s). Import it with BTT-Writer. "
+"Skipped."
+msgstr ""
+
+#: wbimport:rsv6clash
+msgid ""
+"Upgrading from version 6 would put %s over %s, which has different text (BTT-"
+"Writer would overwrite it). Compare them by hand, or import it with BTT-"
+"Writer. Skipped."
+msgstr ""
+
+#: wbimport:rsv6movefailed
+msgid "Could not move %s to %s. Skipped."
+msgstr ""
+
+#: wbimport:rsv6titlefolders
+msgid ""
+"The version 6 title folder 00/ has folders in it, which BTT-Writer does not "
+"expect. Look at it by hand, or import it with BTT-Writer. Skipped."
 msgstr ""
 
 #: wbimport:rsrenamedbranch

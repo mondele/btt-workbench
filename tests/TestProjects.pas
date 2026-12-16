@@ -16,7 +16,7 @@ implementation
 uses
   {$IFDEF UNIX}BaseUnix,{$ENDIF}
   Classes, SysUtils, fpjson,
-  WBReporter, WBGit, WBJson, WBDataPaths, WBSources, WBSqlite, WBLanguages, TestUtil;
+  WBReporter, WBGit, WBJson, WBDataPaths, WBSources, WBSqlite, WBLanguages, WBFiles, TestUtil;
 
 var
   Data, Target, Lib: string;
@@ -527,6 +527,27 @@ begin
   Output := List(['--problems-only']);
   Check((Block(Output, 'aaa_tit_text_reg') = '') and (Block(Output, 'ccc_tit_text_reg') <> '') and
     (Pos('without problems not shown', Output) > 0), '--problems-only hides clean projects');
+
+  { Version 6: the old layout, or only the old number (Desktop before 1.6.0
+    marked new projects 6). }
+  MakeProject('sss_tit_text_reg', 'sss', 'tit', 'text', 'reg', ['en_ulb'], [],
+    ['front/title.txt=Titus', '01/01.txt=\v 1 a']);
+  MakeProject('ttt_tit_text_reg', 'ttt', 'tit', 'text', 'reg', ['en_ulb'], [],
+    ['00/title.txt=Titus', '01/01.txt=\v 1 a', '01/00.txt=\v 4 d']);
+  B := Target + 'sss_tit_text_reg' + PathDelim + 'manifest.json';
+  WriteFileText(B, StringReplace(ReadFileText(B), '"package_version": 8',
+    '"package_version": 6', []));
+  B := Target + 'ttt_tit_text_reg' + PathDelim + 'manifest.json';
+  WriteFileText(B, StringReplace(ReadFileText(B), '"package_version": 8',
+    '"package_version": 6', []));
+  Output := List(['--language', 'sss,ttt']);
+  Check(Pos('already laid out as a newer version', Block(Output, 'sss_tit_text_reg')) > 0,
+    'version 6 with the newer layout: only the number is old');
+  Check(Pos('version 6, laid out as such): the book title is in 00/, not front/; ' +
+    'the end of chapter 01 is in 01/00.txt', Block(Output, 'ttt_tit_text_reg')) > 0,
+    'version 6 with the old layout: what BTT-Writer will move');
+  DeleteTree(Target + 'sss_tit_text_reg');
+  DeleteTree(Target + 'ttt_tit_text_reg');
 
   BundledSourcesOverride := TempRoot + 'no-bundled-sources';
   Output := List(['--language', 'ddd']);

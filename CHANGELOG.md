@@ -35,6 +35,22 @@ Each release's section below is also its release notes on GitHub.
   helpers, ssh commands, includes). BTT-Writer never sets them, and its
   own git commands would run them.
 
+- wacs-download and tstudio-import: projects marked format version 6 are
+  upgraded on the way in, as BTT-Writer Desktop's migrator does, instead
+  of refused. Most of them only have an old number: BTT-Writer before
+  1.6.0 marked every new project, USFM imports too, as version 6 (all 7
+  Kashmiri version 6 repos on WACS were like that). In the real old
+  layout, 00/ moves to front/ and the last chapter's 00.txt to that
+  chapter's last chunk in en_ulb; where that would overwrite different
+  text, or en_ulb is missing, the project is skipped. Versions 5 and older
+  are still refused.
+
+- projects: a version 6 project is reported as the real old layout (and
+  what BTT-Writer will move) or as only an old number.
+
+- wacs-download and tstudio-import: an upgraded project no longer says
+  the copy had uncommitted changes; the upgrade is its own commit.
+
 ## 0.3.0+62 — 2026-10-30
 
 - text-check: quote-mark checks of Workbench's own (`--skip quote-marks`

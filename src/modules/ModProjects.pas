@@ -151,6 +151,15 @@ resourcestring
   rsMatchedByFolder = 'Listed by its folder name, as the manifest cannot be read.';
   rsOldFormat = 'Older project format (version %s); BTT-Writer upgrades it ' +
     'when the project is opened.';
+  rsV6NumberOnly = 'Marked as project format version 6, but already laid out ' +
+    'as a newer version: BTT-Writer before 1.6.0 marked new projects as ' +
+    'version 6. Only the number is old; BTT-Writer changes it when the ' +
+    'project is opened.';
+  rsV6Old = 'Older project format (version 6, laid out as such): %s. ' +
+    'BTT-Writer moves it when the project is opened.';
+  rsV6OldTitle = 'the book title is in 00/, not front/';
+  rsV6OldEnd = 'the end of chapter %s is in %s/00.txt, not under the ' +
+    'chapter''s last chunk';
   rsNewFormat = 'Project format version %s is newer than this tool knows; ' +
     'checks may be incomplete.';
   rsFolderName = 'The folder should be named %s. BTT-Writer matches projects ' +
@@ -605,6 +614,7 @@ var
   Seen: TVerseList;
   V: Integer;
   Entries: TJSONData;
+  Layout: TV6Layout;
 begin
   Lang := StrField(Manifest, 'target_language.id');
   Book := StrField(Manifest, 'project.id');
@@ -690,7 +700,20 @@ begin
     end;
   end;
   Version := StrField(Manifest, 'package_version');
-  if StrToIntDef(Version, 0) < ProjectManifestVersion then
+  if StrToIntDef(Version, 0) = 6 then
+  begin
+    Layout := V6Layout(Dir);
+    Parts := nil;
+    if Layout.TitleFolder then
+      Parts := Concat(Parts, [rsV6OldTitle]);
+    if Layout.ChapterEnd then
+      Parts := Concat(Parts, [Format(rsV6OldEnd, [Layout.LastChapter, Layout.LastChapter])]);
+    if IsOldV6Layout(Layout) then
+      R.Info(Format(rsV6Old, [String.Join('; ', Parts)]))
+    else
+      R.Info(rsV6NumberOnly);
+  end
+  else if StrToIntDef(Version, 0) < ProjectManifestVersion then
     R.Info(Format(rsOldFormat, [Version]))
   else if StrToIntDef(Version, 0) > ProjectManifestVersion then
     R.Warn(Format(rsNewFormat, [Version]));

@@ -17,8 +17,11 @@ unit ModTStudioImport;
      <language>_<book>_<type>[_<resource>].
    - Project manifests must end up at package_version 8. Version 7 gets
      Desktop's small v7->v8 step (resource.name filled in,
-     source_translations defaulted). Older ones need BTT-Writer's full
-     migration, so they are refused rather than guessed at; newer ones too.
+     source_translations defaulted), version 6 its v6->v7 step first (00/
+     to front/, the last chapter's 00.txt to its last chunk in en_ulb;
+     usually nothing, as Desktop before 1.6.0 marked new projects 6).
+     Older ones need the rest of BTT-Writer's migration, so they are
+     refused rather than guessed at; newer ones too.
    - The project must have a 'master' branch: Desktop merges later
      imports with "git pull <path> master".
    - Merge: local is "ours", imported is "theirs". translators and

@@ -17,7 +17,7 @@ implementation
 uses
   {$IFDEF UNIX}BaseUnix,{$ENDIF}
   Classes, SysUtils, fpjson, Zipper, WBRegExpr,
-  WBReporter, WBGit, WBJson, WBModule, WBCommandLine, TestUtil;
+  WBReporter, WBGit, WBJson, WBModule, WBCommandLine, WBDataPaths, TestUtil;
 
 const
   ProjectVersion = 8;
@@ -356,7 +356,7 @@ end;
 
 procedure TestTStudioImportModule(const TempRoot: string);
 var
-  Base, Work, Local, Other, Pkg, Pkg2, Log, Before, Chunk: string;
+  Base, Work, Local, Other, Pkg, Pkg2, Log, Before, Chunk, SavedBundled: string;
   Code: Integer;
   Opts, ArgList: TStringList;
 begin
@@ -490,7 +490,7 @@ begin
     not FileExists(Root + 'data' + PathDelim + 'escape.txt'), 'zip path escaping the folder refused');
   Code := Import(Pack(Work, '', 3), [], Log);
   Check((Code <> 0) and (Pos('Unsupported package version', Log) > 0), 'unknown package version refused');
-  Other := NewProject(Root + 'old', 6);
+  Other := NewProject(Root + 'old', 5);
   Code := Import(Pack(Other), [], Log);
   Check((Code <> 0) and (Pos('older project format', Log) > 0) and
     not DirectoryExists(Target + 'xyz_tit_text_reg'), 'old project format refused');
@@ -571,6 +571,73 @@ begin
   Check(Trim(RunGit(Local, ['symbolic-ref', '--short', 'HEAD']).Output) = 'master',
     '... and its branch named master');
   Check(Trim(RunGit(Local, ['status', '--porcelain']).Output) = '', '... all committed');
+  { Version 6 laid out as a newer version (Desktop before 1.6.0 marked new
+    projects 6): only the number changes. }
+  Root := Base; Fresh('v6-number');
+  Work := NewProject(Root + 'remote', 6);
+  Code := Import(Pack(Work), [], Log);
+  Local := Target + 'xyz_tit_text_reg';
+  Check((Code = 0) and (Pos('Only the number was old', Log) > 0) and
+    (Pos('"package_version": 8', ReadFileText(Local + '/manifest.json')) > 0),
+    'version 6 with the newer layout upgraded to 8');
+  Check((Pos('uncommitted changes', Log) = 0) and
+    (Trim(RunGit(Local, ['status', '--porcelain']).Output) = '') and
+    (Trim(RunGit(Local, ['log', '-1', '--format=%s']).Output) = 'Upgrade project format to 8'),
+    '... committed as an upgrade, not as loose work');
+
+  { Version 6 in the old layout: 00/ and the last chapter's 00.txt move, as
+    Desktop's migrateV6 does, using en_tit_ulb's chunking. }
+  Root := Base; Fresh('v6-layout');
+  SavedBundled := BundledSourcesOverride;
+  BundledSourcesOverride := Root + 'no-bundled-sources';
+  Work := NewProject(Root + 'remote', 6);
+  Git(Work, ['mv', 'front', '00']);
+  WriteChunk(Work, '03/01.txt', '\c 3 \v 1 Remind them');
+  WriteChunk(Work, '03/00.txt', '\v 15 All who are with me greet you');
+  WriteProjectManifest(Work, ['Ann'], ['00-title', '01-01', '03-00'], 6);
+  Commit(Work, 'old layout');
+  Pkg := Pack(Work);
+  Code := Import(Pkg, [], Log);
+  Check((Code <> 0) and (Pos('neither downloaded nor bundled', Log) > 0) and
+    not DirectoryExists(Target + 'xyz_tit_text_reg'),
+    'old version 6 layout refused without en_ulb for the last chunk');
+  Chunk := Root + 'data' + PathDelim + 'library' + PathDelim + 'resource_containers' +
+    PathDelim + 'en_tit_ulb' + PathDelim + 'content' + PathDelim + '03' + PathDelim;
+  ForceDirectories(Chunk);
+  WriteFileText(Chunk + 'title.usx', 'Chapter 3');
+  WriteFileText(Chunk + '01.usx', '<verse number="1" style="v" />a');
+  WriteFileText(Chunk + '12.usx', '<verse number="12" style="v" />b');
+  WriteFileText(Chunk + '04.usx', '<verse number="4" style="v" />c');
+  Code := Import(Pkg, ['--dry-run'], Log);
+  Check((Code = 0) and (Pos('Moved 03/00.txt to 03/12.txt', Log) > 0) and
+    (Pos('Moved the book title from 00/ to front/', Log) > 0) and
+    not DirectoryExists(Target + 'xyz_tit_text_reg'), 'check: the moves reported, nothing changed');
+  Code := Import(Pkg, [], Log);
+  Local := Target + 'xyz_tit_text_reg';
+  Check((Code = 0) and FileExists(Local + '/front/title.txt') and
+    not DirectoryExists(Local + '/00') and not FileExists(Local + '/03/00.txt') and
+    (ReadFileText(Local + '/03/12.txt') = '\v 15 All who are with me greet you'),
+    'old version 6 layout upgraded: 00/ to front/, 03/00.txt to 03/12.txt');
+  Check(ManifestStrings(Local, 'finished_chunks') = 'front-title 01-01 03-12',
+    '... finished chunks renamed');
+  Check((Pos('"package_version": 8', ReadFileText(Local + '/manifest.json')) > 0) and
+    (Trim(RunGit(Local, ['status', '--porcelain']).Output) = ''), '... at version 8, committed');
+  { Desktop would overwrite a chunk that is already there; refuse instead. }
+  Root := Base; Fresh('v6-clash');
+  Work := NewProject(Root + 'remote', 6);
+  WriteChunk(Work, '01/00.txt', '\v 15 All who are with me greet you');
+  WriteChunk(Work, '01/06.txt', '\v 6 other text');
+  Commit(Work, 'old layout');
+  Chunk := Root + 'data' + PathDelim + 'library' + PathDelim + 'resource_containers' +
+    PathDelim + 'en_tit_ulb' + PathDelim + 'content' + PathDelim + '01' + PathDelim;
+  ForceDirectories(Chunk);
+  WriteFileText(Chunk + '01.usx', '<verse number="1" style="v" />a');
+  WriteFileText(Chunk + '06.usx', '<verse number="6" style="v" />b');
+  Code := Import(Pack(Work), [], Log);
+  Check((Code <> 0) and (Pos('would put 01/00.txt over 01/06.txt', Log) > 0) and
+    not DirectoryExists(Target + 'xyz_tit_text_reg'), 'version 6 move over different text refused');
+  BundledSourcesOverride := SavedBundled;
+
   Code := Import(Pack(NewProject(Root + 'v9', 9)), ['--dry-run'], Log);
   Check((Code <> 0) and (Pos('newer project format', Log) > 0), 'newer project format refused');
 

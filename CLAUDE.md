@@ -108,7 +108,10 @@ linker warnings are harmless.
 - Compatibility target: **BTT-Writer Desktop 1.6.0**, installed at
   `/usr/lib/btt-writer/resources/app/src/`. That is newer than the
   `../BTT-Writer-Desktop` checkout and the `bttw-deb` package. Check
-  behaviour there. Project manifests are `package_version` 8. Conflicts
+  behaviour there. Project manifests are `package_version` 8. Desktop
+  before 1.6.0 stamped *new* projects 6 in an already-newer layout, so
+  most version 6 projects only need the number changed
+  (`WBImport.V6Layout` tells them from the real old layout). Conflicts
   must be *committed* with `<<<<<<< HEAD` / `>>>>>>> <40-hex sha>` markers;
   `render.js` rejects anything else. To check that against the real
   parser, run it with `ELECTRON_RUN_AS_NODE=1 /usr/lib/btt-writer/BTT-Writer
@@ -341,38 +344,6 @@ linker warnings are harmless.
   "aaa<tab>x" and "aaa-x-old<tab>y" interleave.
 - A standalone FPC program using these units needs `cwstring` (lazbuild
   programs here do without), or string conversion is very slow or fails.
-- Sources are downloaded from WACS, not Door43.
-- Network: `WBHttp` (fphttpclient + opensslsockets, own User-Agent,
-  readable errors), `WBGitea` (WACS REST, `/api/v1`, search paged at 50),
-  `WBBielCatalog` (BIEL Public Data API, Hasura GraphQL, Primary/Active
-  state; ILIKE patterns passed as variables so `_` is escaped once),
-  `WBWacs` (saved login in `[wacs]`; git gets the token through
-  `GIT_CONFIG_*` env via `RunGitAs`, never argv or `.git/config`).
-  Tests use `tests/FakeWacs.pas`, a local fphttpserver fake with
-  `file://` clone URLs; never test against the real WACS with writes.
-- FPC 3.2.2's `openssl` unit only looks for OpenSSL up to 1.1 on Unix;
-  `WBHttp`'s initialization adds `.3` to `DLLVersions` so HTTPS works on
-  current Linux.
-- `WBImport` is shared by tstudio-import and wacs-download:
-  `TImportContext.FromServer` switches the wording, `OnConflict = 'skip'`
-  leaves a project alone when a merge would conflict. Initialise contexts
-  with `Default(TImportContext)`.
-- BTT-Writer only uses git branch `master` (`gitnative.js`: `git init -b
-  master`, pull and push `master` by name). `projects` moves `main` to
-  `master` while scanning.
-- `WBUsfmChecks` ports usfm-tools' `verifyUSFM.py` checks (WA code, open
-  licence; credit Larry Versaw). Keep verifyUSFM's check numbers and
-  regexes. It uses `uregexpr` on UnicodeString with `{$codepage utf8}`
-  (without it the curly quotes in the patterns become bytes), and maps
-  Unicode spaces to ' ' first, because uregexpr's `\s` does not match
-  them. `tests/fixtures/verifyusfm-samples.tsv` holds texts with what
-  verifyUSFM itself reports; regenerate the expected column from the
-  Python when adding samples. `WBVersification` is generated from
-  `usfm_verses.py`. `WBSectionTitles` ports `section_titles.py`;
-  `tests/fixtures/section-titles.jsonl` holds the Python's answers for
-  every input of usfm-tools' `test_section_titles.py`. `WBPyText` has the
-  Python string semantics (islower/isupper/istitle/split) they rely on.
-  TRegExpr's `ExecPos` searches the last `InputString`: set it first.
 - Run git through `WBGit.RunGit`: no shell, `LC_ALL=C`, both pipes
   drained, and `SafeGitArgs` (`-c` overrides for fsmonitor, hooksPath,
   credential.helper and gpg signing) before every command, so a project's
