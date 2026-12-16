@@ -36,7 +36,9 @@ tools/extract-pot.sh             # after adding/changing resourcestrings
 `build.sh` defaults to `LAZ_ROOT=~/fpcupdeluxe`, which is the laptop
 (Lazarus 3.6, FPC 3.2.2). On the desktop, Lazarus lives under
 `~/Applications/Development/FPCUPdeluxe-2.4`, so set
-`LAZ_ROOT=~/Applications/Development/FPCUPdeluxe-2.4`. The script resets
+`LAZ_ROOT=~/Applications/Development/FPCUPdeluxe-2.4`. On Frame (Linux
+Mint 22.3; Lazarus 4.8, FPC 3.2.4), it is `~/Applications/fpcupdeluxe`,
+already set as `LAZ_ROOT` in the fish config. The script resets
 PATH because a linuxbrew `ld` breaks FPC links. The `crtbeginS.o not found`
 linker warnings are harmless.
 
