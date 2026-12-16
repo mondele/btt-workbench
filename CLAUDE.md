@@ -176,6 +176,11 @@ linker warnings are harmless.
   `TImportContext.FromServer` switches the wording, `OnConflict = 'skip'`
   leaves a project alone when a merge would conflict. Initialise contexts
   with `Default(TImportContext)`.
+- A `.tstudio` is untrusted, and the GUI checks a double-clicked one by
+  itself. `WBImport.CleanPackageGit` cleans every `.git` of an unpacked
+  package before any git command runs there: a package's config
+  (`core.fsmonitor` runs on `git status`) and hooks are never used. Keep
+  it ahead of any new git call on package contents.
 - BTT-Writer only uses git branch `master` (`gitnative.js`: `git init -b
   master`, pull and push `master` by name). `projects` moves `main` to
   `master` while scanning, and `WBImport.RepairGitFolder` rebuilds a

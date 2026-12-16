@@ -200,6 +200,9 @@ begin
         Exit;
       end;
     end;
+    { Git must not run with settings or hooks that came in the package. }
+    if not CleanPackageGit(WorkRoot, Reporter) then
+      Exit;
     Result := True;
   finally
     Unzip.Free;

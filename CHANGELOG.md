@@ -6,6 +6,16 @@ commit count (see [README](README.md#building)).
 
 Each release's section below is also its release notes on GitHub.
 
+## Unreleased
+
+- Security: a `.tstudio` package can no longer make git run commands of
+  its own. The import (and its check, which runs by itself when a package
+  is double-clicked) used the git settings and hooks that came inside the
+  package. Now only the history is kept from a package's `.git` folder;
+  its settings are replaced by git's defaults plus the translator's name
+  and email and `core.autocrlf`, as BTT-Writer writes them. A package
+  whose `.git` is a file instead of a folder is refused.
+
 ## 0.3.0+62 — 2026-10-30
 
 - text-check: quote-mark checks of Workbench's own (`--skip quote-marks`

@@ -776,8 +776,8 @@ msgstr ""
 
 #: modlibrarysources:rsoptserverhelp
 msgid ""
-"Where the source catalog comes from (default: BTT-Writer's, https://api."
-"bibletranslationtools.org)"
+"Where the source catalog comes from (default: BTT-Writer's, https://"
+"api.bibletranslationtools.org)"
 msgstr ""
 
 #: modprojects:rstitle
@@ -1752,8 +1752,8 @@ msgstr ""
 
 #: modulb2reg:rsdescription
 msgid ""
-"Changes a BTT-Writer target translation from ULB to REG: updates manifest."
-"json and renames the project folder from *_ulb to *_reg."
+"Changes a BTT-Writer target translation from ULB to REG: updates "
+"manifest.json and renames the project folder from *_ulb to *_reg."
 msgstr ""
 
 #: modulb2reg:rsoptproject
@@ -2336,6 +2336,12 @@ msgstr ""
 
 #: wbhttp:rswindowserror
 msgid "Windows error %d"
+msgstr ""
+
+#: wbimport:rsgitnotfolder
+msgid ""
+"The package holds a .git that is not a folder (%s); git could be pointed at "
+"another repository. Nothing was imported."
 msgstr ""
 
 #: wbimport:rsbranchrenamed

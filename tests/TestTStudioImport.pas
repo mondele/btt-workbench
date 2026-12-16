@@ -15,6 +15,7 @@ procedure TestTStudioImportModule(const TempRoot: string);
 implementation
 
 uses
+  {$IFDEF UNIX}BaseUnix,{$ENDIF}
   Classes, SysUtils, fpjson, Zipper, WBRegExpr,
   WBReporter, WBGit, WBJson, WBModule, WBCommandLine, TestUtil;
 
@@ -479,6 +480,50 @@ begin
   Code := Import(Root + 'junk.tstudio', [], Log);
   Check((Code <> 0) and (Pos('Not a readable', Log) > 0), 'non-zip refused');
   Check(NoWorkDirsLeft, 'no temp folders left after refusals');
+
+  {$IFDEF UNIX}
+  { A package's own git settings and hooks never run: until 0.3.0 the check
+    ran git status, and so a core.fsmonitor command, in the package's .git }
+  Root := Base; Fresh('package-git');
+  Work := NewProject(Root + 'remote');
+  Other := Root + 'ran-';
+  Git(Work, ['config', 'core.fsmonitor', 'touch "' + Other + 'fsmonitor"; false']);
+  Git(Work, ['config', 'user.name', 'Ann' + #10 + '[core]' + #10 +
+    #9'fsmonitor = touch "' + Other + 'injected"; false']);
+  Git(Work, ['config', 'user.email', 'ann@example.com']);
+  Git(Work, ['config', 'core.autocrlf', 'input']);
+  WriteFileText(Work + '/.git/hooks/pre-commit', '#!/bin/sh' + #10 +
+    'touch "' + Other + 'hook"' + #10);
+  FpChmod(Work + '/.git/hooks/pre-commit', &755);
+  WriteChunk(Work, '01/10.txt', '\v 10 not committed');   // so the import commits
+  Pkg := Pack(Work);
+  Code := Import(Pkg, ['--dry-run'], Log);
+  Check((Code = 0) and not FileExists(Other + 'fsmonitor') and not FileExists(Other + 'hook'),
+    'check: the package''s git settings and hooks do not run');
+  Code := Import(Pkg, [], Log);
+  Local := Target + 'xyz_tit_text_reg';
+  Check((Code = 0) and not FileExists(Other + 'fsmonitor') and not FileExists(Other + 'hook') and
+    not FileExists(Other + 'injected'), '... nor on import');
+  Check((Pos('start', RunGit(Local, ['log', '--format=%s']).Output) > 0) and
+    FileExists(Local + '/01/10.txt'), '... which keeps the history and the work');
+  Check(not DirectoryExists(Local + '/.git/hooks') and
+    (Trim(RunGit(Local, ['config', '--local', '--get', 'core.fsmonitor']).Output) = ''),
+    '... and leaves the hooks and other settings out');
+  Check((Trim(RunGit(Local, ['config', '--local', '--get', 'user.email']).Output) = 'ann@example.com') and
+    (Trim(RunGit(Local, ['config', '--local', '--get', 'core.autocrlf']).Output) = 'input') and
+    (Pos('[core]', RunGit(Local, ['config', '--local', '--get', 'user.name']).Output) > 0),
+    '... but keeps the translator (as text only) and core.autocrlf');
+
+  { A .git file ("gitdir: ...") can point git anywhere }
+  Root := Base; Fresh('package-gitfile');
+  Work := NewProject(Root + 'remote');
+  RenameFile(Work + '/.git', Root + 'elsewhere.git');
+  WriteFileText(Work + '/.git', 'gitdir: ' + Root + 'elsewhere.git' + #10);
+  Code := Import(Pack(Work), ['--dry-run'], Log);
+  Check((Code <> 0) and (Pos('not a folder', Log) > 0) and
+    not DirectoryExists(Target + 'xyz_tit_text_reg'), 'a .git file in a package refused');
+  Check(NoWorkDirsLeft, '... and its temp folder removed');
+  {$ENDIF}
 
   { Version 7 is upgraded on the way in; a 'main' branch becomes 'master' }
   Root := Base; Fresh('v7');

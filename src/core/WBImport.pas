@@ -81,6 +81,16 @@ function FixBranch(const Dir: string; DryRun: Boolean; R: TWBReporter): Boolean;
   commit (git reset; the files are not touched). Kept only if git fsck then
   finds the history whole. True if repaired, or it would be with DryRun. }
 function RepairGitFolder(const Dir: string; DryRun: Boolean; R: TWBReporter): Boolean;
+{ Makes the git folders of an unpacked package safe to run git in, before
+  any git command runs there. A package's .git/config can name commands
+  git runs by itself (core.fsmonitor on git status, hooks on commit, and
+  more), so in every .git folder under Root only HEAD, objects, refs,
+  packed-refs, index, logs and shallow are kept (no object alternates), and
+  config is rewritten as git's defaults plus the three settings BTT-Writer
+  writes: user.name, user.email and core.autocrlf. False (reported) if
+  Root holds a .git that is not a folder: a "gitdir:" file can point git at
+  any repository on the computer. }
+function CleanPackageGit(const Root: string; R: TWBReporter): Boolean;
 
 implementation
 
@@ -88,6 +98,8 @@ uses
   WBJson, WBFiles, WBProject;
 
 resourcestring
+  rsGitNotFolder = 'The package holds a .git that is not a folder (%s); git ' +
+    'could be pointed at another repository. Nothing was imported.';
   rsBranchRenamed = 'The git branch was main; moved it to master, the only ' +
     'branch BTT-Writer uses.';
   rsBranchWouldRename = 'The git branch is main, but BTT-Writer only uses ' +
@@ -849,6 +861,15 @@ begin
   end;
 end;
 
+{ What git init writes to .git/config. }
+function DefaultGitConfig: string;
+begin
+  Result := '[core]' + #10 + #9'repositoryformatversion = 0' + #10 +
+    {$IFDEF WINDOWS}#9'filemode = false' + #10 + #9'symlinks = false' + #10 +
+    #9'ignorecase = true' + #10 +{$ELSE}#9'filemode = true' + #10 +{$ENDIF}
+    #9'bare = false' + #10 + #9'logallrefupdates = true' + #10;
+end;
+
 { The branch HEAD should name, from .git/refs/heads or packed-refs:
   master, else main, else the only one; '' if none or several. }
 function BranchToUse(const GitDir: string; out Commit: string): string;
@@ -965,10 +986,7 @@ begin
     if NeedHead then
       SaveSmallFile(GitDir + 'HEAD', 'ref: refs/heads/' + Branch + #10);
     if NeedConfig then
-      SaveSmallFile(GitDir + 'config', '[core]' + #10 + #9'repositoryformatversion = 0' + #10 +
-        {$IFDEF WINDOWS}#9'filemode = false' + #10 + #9'symlinks = false' + #10 +
-        #9'ignorecase = true' + #10 +{$ELSE}#9'filemode = true' + #10 +{$ENDIF}
-        #9'bare = false' + #10 + #9'logallrefupdates = true' + #10);
+      SaveSmallFile(GitDir + 'config', DefaultGitConfig);
     ForceDirectories(GitDir + 'refs' + PathDelim + 'tags');
   except
     on E: Exception do
@@ -1011,6 +1029,110 @@ begin
   if Dirty > 0 then
     R.Warn(Format(rsGitStillDirty, [Dirty]));
   Result := True;
+end;
+
+const
+  { What git needs to read a project's history; the rest of a package's
+    .git folder (hooks, info, commondir, worktrees, modules, ...) goes. }
+  KeptGitEntries: array[0..6] of string =
+    ('HEAD', 'objects', 'refs', 'packed-refs', 'index', 'logs', 'shallow');
+
+function IsKeptGitEntry(const Name: string): Boolean;
+var
+  K: string;
+begin
+  for K in KeptGitEntries do
+    if SameText(Name, K) then
+      Exit(True);
+  Result := False;
+end;
+
+{ One setting of a config file that came in a package. Read with git, from
+  a folder of our own; --file reads no include files. }
+function PackageGitSetting(const ConfigFile, Key: string): string;
+begin
+  Result := Trim(RunGit(GetTempDir(False),
+    ['config', '--file', ConfigFile, '--get', Key]).Output);
+end;
+
+procedure CleanGitFolder(const GitDir: string);
+var
+  SR: TSearchRec;
+  Full, ConfigFile, Name, Email, Crlf: string;
+begin
+  ConfigFile := GitDir + 'config';
+  Name := '';
+  Email := '';
+  Crlf := '';
+  if FileExists(ConfigFile) then
+  begin
+    Name := PackageGitSetting(ConfigFile, 'user.name');
+    Email := PackageGitSetting(ConfigFile, 'user.email');
+    Crlf := LowerCase(PackageGitSetting(ConfigFile, 'core.autocrlf'));
+  end;
+  if FindFirst(GitDir + AllFilesMask, faAnyFile, SR) = 0 then
+  try
+    repeat
+      if (SR.Name = '.') or (SR.Name = '..') or IsKeptGitEntry(SR.Name) then
+        Continue;
+      Full := GitDir + SR.Name;
+      if ((SR.Attr and faDirectory) <> 0) and ((SR.Attr and faSymLink) = 0) then
+        DeleteTree(Full)
+      else
+        DeleteFile(Full);
+    until FindNext(SR) <> 0;
+  finally
+    FindClose(SR);
+  end;
+  { objects/info/alternates would read objects from anywhere on disk }
+  Full := GitDir + 'objects' + PathDelim + 'info';
+  if DirectoryExists(Full) then
+    DeleteTree(Full);
+  SaveSmallFile(ConfigFile, DefaultGitConfig);
+  { Written by git, which quotes and escapes the values as needed. }
+  if Name <> '' then
+    RunGit(GetTempDir(False), ['config', '--file', ConfigFile, 'user.name', Name]);
+  if Email <> '' then
+    RunGit(GetTempDir(False), ['config', '--file', ConfigFile, 'user.email', Email]);
+  if (Crlf = 'true') or (Crlf = 'false') or (Crlf = 'input') then
+    RunGit(GetTempDir(False), ['config', '--file', ConfigFile, 'core.autocrlf', Crlf]);
+end;
+
+function CleanPackageGit(const Root: string; R: TWBReporter): Boolean;
+
+  function Walk(const Dir: string): Boolean;
+  var
+    SR: TSearchRec;
+    Full: string;
+    IsDir: Boolean;
+  begin
+    Result := True;
+    if FindFirst(Dir + AllFilesMask, faAnyFile, SR) = 0 then
+    try
+      repeat
+        if (SR.Name = '.') or (SR.Name = '..') then
+          Continue;
+        Full := Dir + SR.Name;
+        IsDir := ((SR.Attr and faDirectory) <> 0) and ((SR.Attr and faSymLink) = 0);
+        if SameText(SR.Name, '.git') then
+        begin
+          if not IsDir then
+          begin
+            R.Error(Format(rsGitNotFolder, [Copy(Full, Length(Root) + 1, MaxInt)]));
+            Exit(False);
+          end;
+          CleanGitFolder(IncludeTrailingPathDelimiter(Full));
+        end
+        else if IsDir and not Walk(IncludeTrailingPathDelimiter(Full)) then
+          Exit(False);
+      until FindNext(SR) <> 0;
+    finally
+      FindClose(SR);
+    end;
+  end;
+
+begin
+  Result := Walk(IncludeTrailingPathDelimiter(Root));
 end;
 
 end.
