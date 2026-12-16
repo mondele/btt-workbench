@@ -374,7 +374,12 @@ linker warnings are harmless.
   Python string semantics (islower/isupper/istitle/split) they rely on.
   TRegExpr's `ExecPos` searches the last `InputString`: set it first.
 - Run git through `WBGit.RunGit`: no shell, `LC_ALL=C`, both pipes
-  drained.
+  drained, and `SafeGitArgs` (`-c` overrides for fsmonitor, hooksPath,
+  credential.helper and gpg signing) before every command, so a project's
+  own `.git/config` cannot make git run a command. Filter/diff/merge
+  drivers cannot be switched off that way; `WBGit.GitRisks` (shown by
+  projects) reports them. Don't read those keys back with a plain
+  `git config --get`: the `-c` values win; use `--local` or `--file`.
 - Write `manifest.json` with `WBJson.WriteBttJSONFile`. It keeps
   BTT-Writer's tab-indented layout so the project's git diff shows only
   real changes.

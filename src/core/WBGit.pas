@@ -7,7 +7,14 @@ unit WBGit;
   go straight to the process, so paths with spaces or quotes are safe.
 
   LC_ALL=C keeps git's messages in English so callers can parse them;
-  anything shown to a person is translated by the caller instead. }
+  anything shown to a person is translated by the caller instead.
+
+  A project's own .git/config and hooks can make git run commands (a
+  project copied from someone else, or imported by BTT-Writer, may carry
+  them). Every git command gets SafeGitArgs first: -c settings override the
+  repository's, so fsmonitor, hooks, credential helpers and commit signing
+  never run. Filter, diff and merge drivers have names of their own and
+  cannot be switched off this way; GitRisks reports them instead. }
 
 interface
 
@@ -31,11 +38,27 @@ function RunGitEnv(const WorkDir: string; const Args, Env: array of string): TGi
 function GitAtLeast(Major, Minor: Integer): Boolean;
 { Stdout of a git command that must succeed, trimmed; raises on failure. }
 function GitText(const WorkDir: string; const Args: array of string): string;
+{ The -c settings put before every git command (see above). }
+function SafeGitArgs: TStringArray;
+{ Settings in Dir's .git/config, and hooks in .git/hooks, that can make git
+  run a command: one 'key = value' or 'hooks/name' entry each. Read from the
+  file, without following its includes (an include is itself reported). }
+function GitRisks(const Dir: string): TStringArray;
 
 implementation
 
 uses
-  Process, Pipes;
+  Process, Pipes, WBSettings;
+
+function SafeGitArgs: TStringArray;
+begin
+  { A hooks folder that is never created: git finds no hooks there. It is
+    in Workbench's own settings folder, so no other user can make it. }
+  Result := ['-c', 'core.fsmonitor=false',
+    '-c', 'core.hooksPath=' + ExtractFilePath(SettingsFile) + 'no-hooks',
+    '-c', 'credential.helper=',      // empty: forget every helper
+    '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false'];
+end;
 
 function GitExecutable: string;
 begin
@@ -107,6 +130,8 @@ begin
   try
     P.Executable := GitExecutable;
     P.CurrentDirectory := WorkDir;
+    for A in SafeGitArgs do
+      P.Parameters.Add(A);
     for A in Args do
       P.Parameters.Add(A);
     for I := 0 to GetEnvironmentVariableCount - 1 do
@@ -143,6 +168,72 @@ begin
     raise Exception.CreateFmt('git %s failed (%d): %s',
       [Args[0], R.ExitCode, Trim(R.ErrorOutput)]);
   Result := Trim(R.Output);
+end;
+
+{ Config keys (lower case, as git config --list prints them) that name a
+  command git can run while Workbench or BTT-Writer use the project, or
+  pull settings in from elsewhere. }
+function IsRiskyKey(const Key, Value: string): Boolean;
+var
+  Last: string;
+begin
+  Last := Copy(Key, LastDelimiter('.', Key) + 1, MaxInt);
+  if Key = 'core.fsmonitor' then   // true/false: git's own daemon or none
+    Exit(Pos('|' + LowerCase(Value) + '|', '||true|false|yes|no|on|off|1|0|') = 0);
+  Result :=
+    (Key = 'core.hookspath') or (Key = 'core.sshcommand') or
+    (Key = 'core.askpass') or (Key = 'core.gitproxy') or
+    (Key = 'core.alternaterefscommand') or
+    (Key = 'diff.external') or (Key = 'gpg.program') or
+    (Key = 'uploadpack.packobjectshook') or (Key = 'include.path') or
+    (Copy(Key, 1, 10) = 'includeif.') or
+    (Copy(Key, 1, 11) = 'credential.') and (Last = 'helper') or
+    (Copy(Key, 1, 7) = 'filter.') and ((Last = 'clean') or (Last = 'smudge') or (Last = 'process')) or
+    (Copy(Key, 1, 5) = 'diff.') and ((Last = 'textconv') or (Last = 'command')) or
+    (Copy(Key, 1, 6) = 'merge.') and (Last = 'driver') or
+    (Copy(Key, 1, 4) = 'gpg.') and (Last = 'program') or
+    (Copy(Key, 1, 7) = 'remote.') and ((Last = 'uploadpack') or (Last = 'receivepack'));
+end;
+
+function GitRisks(const Dir: string): TStringArray;
+var
+  GitDir, Line, Key, Value: string;
+  Lines: TStringArray;
+  SR: TSearchRec;
+  P: Integer;
+begin
+  Result := nil;
+  GitDir := IncludeTrailingPathDelimiter(Dir) + '.git' + PathDelim;
+  if FileExists(GitDir + 'config') then
+  begin
+    { --file reads no include files; run from Dir's parent so git looks at
+      no repository of its own }
+    Lines := RunGit(ExtractFilePath(ExcludeTrailingPathDelimiter(Dir)),
+      ['config', '--file', GitDir + 'config', '--list', '-z']).Output.Split([#0]);
+    { -z: entries end with NUL, the key ends with a newline, so a value
+      with line breaks in it cannot pass for another key }
+    for Line in Lines do
+    begin
+      P := Pos(#10, Line);
+      if P = 0 then
+        P := Length(Line) + 1;    // a key with no value
+      Key := LowerCase(Copy(Line, 1, P - 1));
+      Value := Copy(Line, P + 1, MaxInt);
+      if (Key <> '') and IsRiskyKey(Key, Trim(Value)) then
+        Result := Concat(Result, [Copy(Line, 1, P - 1) + ' = ' +
+          StringReplace(Value, #10, ' ', [rfReplaceAll])]);
+    end;
+  end;
+  if FindFirst(GitDir + 'hooks' + PathDelim + AllFilesMask, faAnyFile, SR) = 0 then
+  try
+    repeat
+      if (SR.Name <> '.') and (SR.Name <> '..') and
+         not SameText(ExtractFileExt(SR.Name), '.sample') then
+        Result := Concat(Result, ['hooks/' + SR.Name]);
+    until FindNext(SR) <> 0;
+  finally
+    FindClose(SR);
+  end;
 end;
 
 end.

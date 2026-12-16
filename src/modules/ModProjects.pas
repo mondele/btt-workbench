@@ -160,6 +160,12 @@ resourcestring
   rsBadGit = 'The git history is damaged or empty.';
   rsMidMerge = 'An unfinished merge is in progress.';
   rsDirty = 'Has changes that are not committed yet.';
+  rsGitRisks = 'Its git settings or hooks can run commands on this computer ' +
+    'when git (BTT-Writer''s too) works on the project: %s. BTT-Writer ' +
+    'never sets these; unless you put them there, remove them from ' +
+    '.git/config and .git/hooks. Workbench''s own git commands ignore ' +
+    'hooks, fsmonitor and credential helpers, but not filter, diff or ' +
+    'merge drivers.';
   rsFsck = 'git fsck found problems in the history: %s';
   rsSummaryRenamed = '%d project(s) moved from git branch main to master.';
   rsSummaryRebuilt = '%d project(s) had their .git folder rebuilt.';
@@ -584,6 +590,7 @@ var
   C: TProjectChunk;
   Lang, Book, Kind, Res, Version, Expected, State, Container, TypeLabel,
     Progress, Fsck, ProjectDir: string;
+  Risks: TStringArray;
   Lng: TLanguageInfo;
   Conflicted, Unreadable, Finished, NoFile, Extra, Missing, Twice, Containers, Differ,
     Parts: TStringArray;
@@ -697,6 +704,9 @@ begin
     Inc(Rebuilt);
   if FixBranch(Dir, DryRun, R) then
     Inc(Renamed);
+  Risks := GitRisks(Dir);
+  if Length(Risks) > 0 then
+    R.Warn(Format(rsGitRisks, [string.Join('; ', Risks)]));
   if not DirectoryExists(Dir + '.git') then
     R.Warn(rsNoGit)
   else if RunGit(Dir, ['rev-parse', '--verify', '-q', 'HEAD']).ExitCode <> 0 then

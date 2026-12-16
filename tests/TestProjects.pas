@@ -14,6 +14,7 @@ procedure TestProjectsModule(const TempRoot: string);
 implementation
 
 uses
+  {$IFDEF UNIX}BaseUnix,{$ENDIF}
   Classes, SysUtils, fpjson,
   WBReporter, WBGit, WBJson, WBDataPaths, WBSources, WBSqlite, WBLanguages, TestUtil;
 
@@ -263,6 +264,55 @@ begin
   end;
 end;
 
+{ A project whose own git settings and hooks would run commands: git run
+  by Workbench must not run them, and projects must report them. }
+procedure TestGitRisks(const TempRoot: string);
+var
+  Dir, Mark, Output: string;
+  Risks: TStringArray;
+begin
+  MakeProject('rrr_tit_text_reg', 'rrr', 'tit', 'text', 'reg', ['en_ulb'], [],
+    ['01/01.txt=\v 1 a']);
+  Dir := Target + 'rrr_tit_text_reg';
+  Mark := TempRoot + 'git-risk-ran-';
+  Git(Dir, ['config', 'core.fsmonitor', 'touch "' + Mark + 'fsmonitor"; false']);
+  Git(Dir, ['config', 'filter.x.clean', 'cat']);
+  Git(Dir, ['config', 'credential.helper', '!touch "' + Mark + 'credential"; false']);
+  Git(Dir, ['config', 'user.name', 'Ann' + #10 + 'core.sshCommand=x']);
+  WriteFileText(Dir + PathDelim + '.git' + PathDelim + 'hooks' + PathDelim + 'pre-commit',
+    '#!/bin/sh' + #10 + 'touch "' + Mark + 'hook"' + #10);
+  {$IFDEF UNIX}
+  FpChmod(Dir + PathDelim + '.git' + PathDelim + 'hooks' + PathDelim + 'pre-commit', &755);
+  {$ENDIF}
+  WriteFileText(Dir + PathDelim + '01' + PathDelim + '01.txt', '\v 1 changed');
+
+  Output := List(['--language', 'rrr']);
+  Check((Pos('can run commands', Output) > 0) and (Pos('core.fsmonitor = touch', Output) > 0) and
+    (Pos('filter.x.clean = cat', Output) > 0) and (Pos('credential.helper = !touch', Output) > 0) and
+    (Pos('hooks/pre-commit', Output) > 0), 'projects reports git settings and hooks that run commands');
+  Check(Pos('sshCommand', Output) = 0, '... but not a line break inside a value');
+  Check(Pos('hooks/pre-commit.sample', Output) = 0, '... nor the sample hooks git init makes');
+  Output := List(['--language', 'aaa']);
+  Check(Pos('can run commands', Output) = 0, '... nor anything for a plain project');
+
+  RunGit(Dir, ['add', '--all']);
+  RunGit(Dir, ['-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'edit']);
+  RunGit(Dir, ['status', '--porcelain']);
+  Check(Trim(RunGit(Dir, ['log', '-1', '--format=%s']).Output) = 'edit',
+    'git through RunGit still commits in such a project');
+  {$IFDEF UNIX}
+  Check(not FileExists(Mark + 'fsmonitor') and not FileExists(Mark + 'hook'),
+    '... without running its fsmonitor command or hooks');
+  {$ENDIF}
+
+  Git(Dir, ['config', '--unset-all', 'core.fsmonitor']);
+  Git(Dir, ['config', 'core.fsmonitor', 'true']);
+  Risks := GitRisks(Dir);
+  Check(Pos('fsmonitor', string.Join(';', Risks)) = 0,
+    'core.fsmonitor = true (git''s own daemon) is not reported');
+  DeleteTree(Dir);
+end;
+
 procedure TestProjectsModule(const TempRoot: string);
 var
   Output, B, Blob: string;
@@ -483,6 +533,8 @@ begin
   Check(Pos('fr_tit_f10 is neither downloaded nor bundled', Output) > 0,
     'missing source reported when not bundled');
   BundledSourcesOverride := '';
+
+  TestGitRisks(TempRoot);
 end;
 
 end.

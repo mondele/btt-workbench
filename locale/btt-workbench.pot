@@ -1016,6 +1016,15 @@ msgstr ""
 msgid "Has changes that are not committed yet."
 msgstr ""
 
+#: modprojects:rsgitrisks
+msgid ""
+"Its git settings or hooks can run commands on this computer when git (BTT-"
+"Writer's too) works on the project: %s. BTT-Writer never sets these; unless "
+"you put them there, remove them from .git/config and .git/hooks. Workbench's "
+"own git commands ignore hooks, fsmonitor and credential helpers, but not "
+"filter, diff or merge drivers."
+msgstr ""
+
 #: modprojects:rsfsck
 msgid "git fsck found problems in the history: %s"
 msgstr ""

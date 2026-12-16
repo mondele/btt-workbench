@@ -25,6 +25,16 @@ Each release's section below is also its release notes on GitHub.
   WACS password or saved login could be taken. A refused connection says
   why ("the server's certificate was not accepted: …").
 
+- Security: Workbench's git commands no longer run a project's own
+  fsmonitor command, hooks, credential helpers or commit signing, whatever
+  its `.git/config` says. That covers projects that did not come through
+  tstudio-import, such as ones imported by BTT-Writer or copied in by hand.
+
+- projects: warns about git settings and hooks in a project that can run
+  commands (fsmonitor, hooks, filter, diff and merge drivers, credential
+  helpers, ssh commands, includes). BTT-Writer never sets them, and its
+  own git commands would run them.
+
 ## 0.3.0+62 — 2026-10-30
 
 - text-check: quote-mark checks of Workbench's own (`--skip quote-marks`
