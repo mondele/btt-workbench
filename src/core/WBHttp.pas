@@ -20,7 +20,12 @@ unit WBHttp;
   catalogs) answers 403 "Just a moment..." to a TLS handshake without the
   post_handshake_auth extension, as fphttpclient's is; curl and Node send
   it. TWBSSLHandler turns it on (SSL_set_post_handshake_auth, OpenSSL
-  1.1.1 and later). }
+  1.1.1 and later).
+
+  FPC 3.2.2's OpenSSL handler accepts any certificate (until 0.3.0 a
+  self-signed or another host's certificate got the WACS token).
+  TWBSSLHandler checks the certificate against the system's CA
+  certificates and the host name, and refuses the connection otherwise. }
 
 interface
 
@@ -96,6 +101,10 @@ resourcestring
   rsSecureFailure = 'the secure connection failed (certificate or TLS problem)';
   rsBadUrl = 'not a valid address';
   rsWindowsError = 'Windows error %d';
+  { Linux (OpenSSL) only }
+  rsBadCertificate = 'the server''s certificate was not accepted: %s';
+  rsCannotCheckCertificates = 'this computer''s OpenSSL cannot check server ' +
+    'certificates (OpenSSL 1.1 or later is needed)';
 
 function NoAuth: TWBHttpAuth;
 begin
@@ -250,9 +259,16 @@ begin
 end;
 {$ELSE}
 type
+  { FPC 3.2.2's handler checks neither the server's certificate (it sets
+    SSL_VERIFY_NONE unless VerifyPeerCert, and loads no CA certificates)
+    nor that the certificate is for the host asked for. This one does both,
+    with the system's CA certificates, and refuses to connect when the
+    OpenSSL found cannot. }
   TWBSSLHandler = class(TOpenSSLSocketHandler)
   protected
     function InitContext(NeedCertificate: Boolean): Boolean; override;
+  public
+    function Connect: Boolean; override;
   end;
 
   THandlerMaker = class
@@ -260,21 +276,80 @@ type
       out AHandler: TSocketHandler);
   end;
 
+const
+  VerifyPeer = 1;   // SSL_VERIFY_PEER
+
 var
   SetPostHandshakeAuth: procedure(SSL: PSSL; Value: LongInt); cdecl = nil;
+  SetVerify: procedure(SSL: PSSL; Mode: LongInt; Callback: Pointer); cdecl = nil;
+  GetSSLCtx: function(SSL: PSSL): Pointer; cdecl = nil;
+  SetDefaultVerifyPaths: function(Ctx: Pointer): LongInt; cdecl = nil;
+  Set1Host: function(SSL: PSSL; HostName: PAnsiChar): LongInt; cdecl = nil;
+  GetVerifyResult: function(SSL: PSSL): PtrInt; cdecl = nil;
+  VerifyErrorString: function(N: PtrInt): PAnsiChar; cdecl = nil;
   LookedUp: Boolean = False;
   HandlerMaker: THandlerMaker;
 
+threadvar
+  { Why this thread's last TLS connection was refused, or '' }
+  CertProblem: string;
+
 function TWBSSLHandler.InitContext(NeedCertificate: Boolean): Boolean;
+var
+  Host: AnsiString;
 begin
+  CertProblem := '';
   Result := inherited InitContext(NeedCertificate);
   if not LookedUp and (SSLLibHandle <> NilHandle) then
   begin
     Pointer(SetPostHandshakeAuth) := GetProcAddress(SSLLibHandle, 'SSL_set_post_handshake_auth');
+    Pointer(SetVerify) := GetProcAddress(SSLLibHandle, 'SSL_set_verify');
+    Pointer(GetSSLCtx) := GetProcAddress(SSLLibHandle, 'SSL_get_SSL_CTX');
+    Pointer(SetDefaultVerifyPaths) := GetProcAddress(SSLLibHandle,
+      'SSL_CTX_set_default_verify_paths');
+    Pointer(Set1Host) := GetProcAddress(SSLLibHandle, 'SSL_set1_host');
+    Pointer(GetVerifyResult) := GetProcAddress(SSLLibHandle, 'SSL_get_verify_result');
+    if SSLUtilHandle <> NilHandle then
+      Pointer(VerifyErrorString) := GetProcAddress(SSLUtilHandle,
+        'X509_verify_cert_error_string');
     LookedUp := True;
   end;
-  if Result and Assigned(SetPostHandshakeAuth) then
+  if not Result then
+    Exit;
+  if Assigned(SetPostHandshakeAuth) then
     SetPostHandshakeAuth(SSL.FSSL, 1);
+  { SSL_set1_host is OpenSSL 1.1.0 and later }
+  if not (Assigned(SetVerify) and Assigned(GetSSLCtx) and
+    Assigned(SetDefaultVerifyPaths) and Assigned(Set1Host) and
+    (Socket is TInetSocket)) then
+  begin
+    CertProblem := rsCannotCheckCertificates;
+    Exit(False);
+  end;
+  Host := AnsiString((Socket as TInetSocket).Host);
+  if (SetDefaultVerifyPaths(GetSSLCtx(SSL.FSSL)) <> 1) or
+     (Set1Host(SSL.FSSL, PAnsiChar(Host)) <> 1) then
+  begin
+    CertProblem := rsCannotCheckCertificates;
+    Exit(False);
+  end;
+  SetVerify(SSL.FSSL, VerifyPeer, nil);
+end;
+
+function TWBSSLHandler.Connect: Boolean;
+var
+  Code: PtrInt;
+begin
+  Result := inherited Connect;
+  if Result or (CertProblem <> '') or (SSL = nil) or not Assigned(GetVerifyResult) then
+    Exit;
+  Code := GetVerifyResult(SSL.FSSL);
+  if Code = 0 then
+    Exit;                 // X509_V_OK: the handshake failed for another reason
+  if Assigned(VerifyErrorString) then
+    CertProblem := Format(rsBadCertificate, [string(VerifyErrorString(Code))])
+  else
+    CertProblem := Format(rsBadCertificate, [IntToStr(Code)]);
 end;
 
 procedure THandlerMaker.GetHandler(Sender: TObject; const UseSSL: Boolean;
@@ -327,6 +402,7 @@ begin
   Result := '';
   Status := 0;
   Failure := '';
+  CertProblem := '';
   { fphttpclient keeps a connection to whatever server it last reached, so
     a kept client is only reused for the same server }
   if Keeping and (KeptClient <> nil) and (KeptHost <> ServerOf(URL)) then
@@ -373,6 +449,8 @@ begin
       begin
         Status := 0;
         Failure := E.Message;
+        if CertProblem <> '' then
+          Failure := CertProblem;
         if Http = KeptClient then
           KeptClient := nil;   // in an unknown state: freed below
         Http.KeepConnection := False;

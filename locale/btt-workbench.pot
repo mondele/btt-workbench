@@ -2338,6 +2338,16 @@ msgstr ""
 msgid "Windows error %d"
 msgstr ""
 
+#: wbhttp:rsbadcertificate
+msgid "the server's certificate was not accepted: %s"
+msgstr ""
+
+#: wbhttp:rscannotcheckcertificates
+msgid ""
+"this computer's OpenSSL cannot check server certificates (OpenSSL 1.1 or "
+"later is needed)"
+msgstr ""
+
 #: wbimport:rsgitnotfolder
 msgid ""
 "The package holds a .git that is not a folder (%s); git could be pointed at "

@@ -20,8 +20,9 @@ type
   end;
 
 { Starts the server; sets WBWacs.WacsServerOverride and
-  WBBielCatalog.BielEndpoint to it. }
-procedure StartFakeWacs(const Root: string);
+  WBBielCatalog.BielEndpoint to it. With UseTLS it answers HTTPS with a
+  self-signed certificate, which clients must refuse. }
+procedure StartFakeWacs(const Root: string; UseTLS: Boolean = False);
 procedure StopFakeWacs;
 { A repo Owner/Name with the given BIEL status (or ''), as a bare clone of
   SourceDir (a git repo) or empty if SourceDir is ''. Returns its path. }
@@ -67,6 +68,7 @@ type
     procedure Execute; override;
   public
     Port: Integer;
+    UseTLS: Boolean;
     Started: Boolean;
     Failed: string;
   end;
@@ -432,12 +434,26 @@ begin
     FServer.Active := False;
 end;
 
+function FixturesDir: string;
+begin
+  Result := ExpandFileName(ExtractFilePath(ParamStr(0)) + '..' + PathDelim + 'tests' +
+    PathDelim + 'fixtures' + PathDelim);
+end;
+
 procedure TServerThread.Execute;
 begin
   FServer := TLocalServer.Create(nil);
   try
     FServer.Address := '127.0.0.1';
     FServer.Port := Port;
+    if UseTLS then
+    begin
+      { A self-signed certificate made for these tests only (FPC 3.2.2 cannot
+        make one with OpenSSL 3), for fake-wacs.invalid, valid to 2126. }
+      FServer.UseSSL := True;
+      FServer.CertificateData.Certificate.FileName := FixturesDir + 'fake-tls.crt';
+      FServer.CertificateData.PrivateKey.FileName := FixturesDir + 'fake-tls.key';
+    end;
     FServer.AcceptIdleTimeout := 50;
     FServer.OnAcceptIdle := @Idle;
     FServer.OnRequest := @HandleRequest;
@@ -456,7 +472,7 @@ begin
   end;
 end;
 
-procedure StartFakeWacs(const Root: string);
+procedure StartFakeWacs(const Root: string; UseTLS: Boolean);
 var
   Attempt: Integer;
 begin
@@ -469,6 +485,7 @@ begin
   begin
     Thread := TServerThread.Create(True);
     Thread.Port := 20000 + Random(30000);
+    Thread.UseTLS := UseTLS;
     Thread.FreeOnTerminate := False;
     Thread.Start;
     Sleep(150);
@@ -479,7 +496,10 @@ begin
   end;
   if Thread = nil then
     raise Exception.Create('fake WACS server could not start');
-  WacsServerOverride := 'http://127.0.0.1:' + IntToStr(Thread.Port);
+  if UseTLS then
+    WacsServerOverride := 'https://127.0.0.1:' + IntToStr(Thread.Port)
+  else
+    WacsServerOverride := 'http://127.0.0.1:' + IntToStr(Thread.Port);
   BielEndpoint := WacsServerOverride + '/graphql';
 end;
 

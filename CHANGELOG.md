@@ -20,6 +20,11 @@ Each release's section below is also its release notes on GitHub.
   for the same file, is refused before anything is unpacked. A link could
   change files outside the import's work folder.
 
+- Security (Linux): web access checks the server's certificate and name.
+  Until now any certificate was accepted, so on an untrusted network the
+  WACS password or saved login could be taken. A refused connection says
+  why ("the server's certificate was not accepted: …").
+
 ## 0.3.0+62 — 2026-10-30
 
 - text-check: quote-mark checks of Workbench's own (`--skip quote-marks`

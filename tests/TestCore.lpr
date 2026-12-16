@@ -7,7 +7,7 @@ program TestCore;
 
 uses
   {$IFDEF UNIX}
-  cthreads,
+  cthreads, BaseUnix,
   {$ENDIF}
   Classes, SysUtils, fpjson, jsonparser,
   WBReporter, WBModule, WBCommandLine, WBI18n, WBAllModules,
@@ -323,6 +323,11 @@ end;
 begin
   { Links resolved: macOS's temp folder /var/folders is a link to
     /private/var/folders, and paths the code resolves must compare equal. }
+  {$IFDEF UNIX}
+  { FakeWacs runs in this process: when a client rightly hangs up on its
+    TLS handshake, its next write must not end the tests with SIGPIPE. }
+  FpSignal(SIGPIPE, SignalHandler(SIG_IGN));
+  {$ENDIF}
   TempRoot := IncludeTrailingPathDelimiter(ResolveLinks(GetTempDir(False))) +
     'btw-test-' + IntToStr(GetProcessID) + PathDelim;
   ForceDirectories(TempRoot);

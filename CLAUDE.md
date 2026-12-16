@@ -317,7 +317,12 @@ linker warnings are harmless.
   before parsing, because FPC 3.2.2's JSON scanner mangles them without
   cwstring (every other Thai/CJK character became U+FFFD); keep-alive
   connections are per thread and per server (fphttpclient would send a
-  request for one host down a connection to another).
+  request for one host down a connection to another). FPC 3.2.2 checks
+  neither the certificate nor the host name, so `TWBSSLHandler` does
+  (SSL_VERIFY_PEER, the default CA paths, `SSL_set1_host`) and refuses to
+  connect when it cannot; 0.3.0 sent the WACS token to any certificate.
+  Tests: `StartFakeWacs(Root, True)` serves HTTPS with
+  `tests/fixtures/fake-tls.crt` (self-signed, test-only).
 - `projects --remove-extra-chunks` (`HandleExtraChunks`): chunk files no
   found source container has; removed through `WBCrossRepair.ApplyRepairs`
   (raRemove, finished marks too) after committing loose work, only when

@@ -387,6 +387,24 @@ begin
   Run('wacs-account', ['--logout'], Output);
 end;
 
+{ Against FakeWacs with a self-signed certificate: until 0.3.0, Linux
+  builds accepted any certificate and sent the password or token. }
+procedure TestCertificates;
+var
+  Output: string;
+begin
+  Section('certificates');
+  ClearFakeRequests;
+  Check(Run('wacs-account', ['--username', 'alice', '--password', 'secret'], Output) = 1,
+    'a server with a self-signed certificate is refused');
+  Check(FakeRequests.Count = 0, '... before anything is sent to it');
+  {$IFDEF LINUX}
+  Check(Pos('certificate was not accepted: self-signed certificate', Output) > 0,
+    '... saying why');
+  {$ENDIF}
+  Check(not LoggedIn(LoadWacsAccount), '... and no login is saved');
+end;
+
 procedure TestWacsModules(const TempRoot: string);
 begin
   Root := TempRoot + 'wacs' + PathDelim;
@@ -398,6 +416,12 @@ begin
     TestBiel;
     TestDownload;
     TestUpload;
+  finally
+    StopFakeWacs;
+  end;
+  StartFakeWacs(Root + 'tls', True);
+  try
+    TestCertificates;
   finally
     StopFakeWacs;
   end;
