@@ -15,7 +15,8 @@
     <VersionInfo>
       <UseVersionInfo Value="True"/>
       <MinorVersionNr Value="3"/>
-      <StringTable CompanyName="Wycliffe Associates" FileDescription="BTT Workbench command line" InternalName="btw" LegalCopyright="MIT licence" OriginalFilename="btw.exe" ProductName="BTT Workbench" ProductVersion="0.3.0"/>
+      <RevisionNr Value="1"/>
+      <StringTable CompanyName="Wycliffe Associates" FileDescription="BTT Workbench command line" InternalName="btw" LegalCopyright="MIT licence" OriginalFilename="btw.exe" ProductName="BTT Workbench" ProductVersion="0.3.1"/>
     </VersionInfo>
     <BuildModes>
       <Item Name="Default" Default="True"/>

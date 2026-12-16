@@ -6,7 +6,7 @@ commit count (see [README](README.md#building)).
 
 Each release's section below is also its release notes on GitHub.
 
-## Unreleased
+## 0.3.1+69 — 2026-12-16
 
 - Security: a `.tstudio` package can no longer make git run commands of
   its own. The import (and its check, which runs by itself when a package
