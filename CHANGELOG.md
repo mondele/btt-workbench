@@ -16,6 +16,10 @@ Each release's section below is also its release notes on GitHub.
   and email and `core.autocrlf`, as BTT-Writer writes them. A package
   whose `.git` is a file instead of a folder is refused.
 
+- Security: a `.tstudio` package holding a symbolic link, or two entries
+  for the same file, is refused before anything is unpacked. A link could
+  change files outside the import's work folder.
+
 ## 0.3.0+62 — 2026-10-30
 
 - text-check: quote-mark checks of Workbench's own (`--skip quote-marks`

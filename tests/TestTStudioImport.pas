@@ -130,13 +130,16 @@ begin
 end;
 
 { Zip ProjectDir as a Desktop-style .tstudio. EntryPath overrides the
-  folder name used inside the zip; ExtraName adds a stray entry. }
+  folder name used inside the zip; ExtraName adds a stray entry, a
+  symbolic link to LinkTo if that is given. }
 function Pack(const ProjectDir: string; const EntryPath: string = '';
-  PackageVersion: Integer = 2; const ExtraName: string = ''): string;
+  PackageVersion: Integer = 2; const ExtraName: string = '';
+  const LinkTo: string = ''): string;
 var
   Zip: TZipper;
   Name, ManifestFile: string;
   Stream: TStringStream;
+  Extra: TZipFileEntry;
 begin
   Inc(PkgCount);
   Name := EntryPath;
@@ -157,8 +160,13 @@ begin
     AddTree(Zip, ProjectDir, Name);
     if ExtraName <> '' then
     begin
-      Stream := TStringStream.Create('evil');
-      Zip.Entries.AddFileEntry(Stream, ExtraName);
+      if LinkTo <> '' then
+        Stream := TStringStream.Create(LinkTo)   // a link's entry holds its target
+      else
+        Stream := TStringStream.Create('evil');
+      Extra := Zip.Entries.AddFileEntry(Stream, ExtraName);
+      if LinkTo <> '' then
+        Extra.Attributes := UNIX_LINK or &777;
     end;
     Zip.ZipAllFiles;
   finally
@@ -188,6 +196,18 @@ begin
     F.Free;
   end;
 end;
+
+{$IFDEF UNIX}
+{ Permission bits of Path (the link itself is not followed). }
+function ModeOf(const Path: string): Integer;
+var
+  St: Stat;
+begin
+  Result := -1;
+  if FpLStat(Path, St) = 0 then
+    Result := St.st_mode and &7777;
+end;
+{$ENDIF}
 
 function Head(const Dir: string): string;
 begin
@@ -479,6 +499,19 @@ begin
   WriteFileText(Root + 'junk.tstudio', 'not a zip');
   Code := Import(Root + 'junk.tstudio', [], Log);
   Check((Code <> 0) and (Pos('Not a readable', Log) > 0), 'non-zip refused');
+  Code := Import(Pack(Work, '', 2, 'xyz_tit_text_reg/01/01.txt'), ['--dry-run'], Log);
+  Check((Code <> 0) and (Pos('unsafe path', Log) > 0), 'two entries for one file refused');
+  {$IFDEF UNIX}
+  { Until 0.3.0 a link in a package was made, and the check already chmod-ed
+    (and could write) through it. }
+  Other := Root + 'outside';
+  ForceDirectories(Other);
+  FpChmod(Other, &700);
+  Code := Import(Pack(Work, '', 2, 'xyz_tit_text_reg/escape', Other), ['--dry-run'], Log);
+  Check((Code <> 0) and (Pos('unsafe path (xyz_tit_text_reg/escape)', Log) > 0),
+    'check: a symbolic link in a package refused');
+  Check(ModeOf(Other) = &700, '... before anything is unpacked');
+  {$ENDIF}
   Check(NoWorkDirsLeft, 'no temp folders left after refusals');
 
   {$IFDEF UNIX}

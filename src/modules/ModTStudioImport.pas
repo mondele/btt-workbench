@@ -170,27 +170,61 @@ begin
   inherited UnZipOneFile(Item);
 end;
 
+{ A symbolic link (Unix, OS X or DOS attributes). TUnZipper makes links on
+  Unix and then chmods through them, and later entries can be written
+  through a link to a folder: either reaches outside the work folder.
+  Packages from BTT-Writer never hold links. }
+function IsLinkEntry(Item: TFullZipFileEntry): Boolean;
+var
+  Mode: LongWord;
+begin
+  Result := Item.IsLink;
+  if Result or not (Item.OS in [OS_UNIX, OS_OSX]) then
+    Exit;
+  Mode := Item.Attributes;
+  if (Mode and $FFFF) = 0 then
+    Mode := Mode shr 16;       // OS X entries, as TPackageUnZipper shifts them
+  Result := (Mode and UNIX_MASK) = UNIX_LINK;
+end;
+
+{ The entry's path as it lands on disk, for spotting two entries that
+  would write the same file (case folded: Windows and macOS fold it). }
+function EntryKey(const Entry: string): string;
+begin
+  Result := LowerCase(StringReplace(Entry, '\', '/', [rfReplaceAll]));
+  while (Result <> '') and (Result[Length(Result)] = '/') do
+    Delete(Result, Length(Result), 1);
+end;
+
 function ExtractPackage(const PackageFile, WorkRoot: string; Reporter: TWBReporter): Boolean;
 var
   Unzip: TUnZipper;
+  Seen: TStringList;
   I: Integer;
   Entry: string;
 begin
   Result := False;
   Unzip := TPackageUnZipper.Create;
+  Seen := TStringList.Create;
   try
+    Seen.UseLocale := False;
+    Seen.CaseSensitive := True;   // EntryKey folds case itself
+    Seen.Sorted := True;
     Unzip.FileName := PackageFile;
     Unzip.OutputPath := WorkRoot;
     try
       Unzip.Examine;
+      { Everything is checked before anything is written. }
       for I := 0 to Unzip.Entries.Count - 1 do
       begin
         Entry := Unzip.Entries[I].ArchiveFileName;
-        if not IsSafeRelativePath(Entry) then
+        if not IsSafeRelativePath(Entry) or IsLinkEntry(Unzip.Entries[I]) or
+           (Seen.IndexOf(EntryKey(Entry)) >= 0) then
         begin
           Reporter.Error(Format(rsUnsafeEntry, [Entry]));
           Exit;
         end;
+        Seen.Add(EntryKey(Entry));
       end;
       Unzip.UnZipAllFiles;
     except
@@ -205,6 +239,7 @@ begin
       Exit;
     Result := True;
   finally
+    Seen.Free;
     Unzip.Free;
   end;
 end;
