@@ -8,6 +8,9 @@ Each release's section below is also its release notes on GitHub.
 
 ## 0.3.1+69 — 2026-12-16
 
+The first three problems below were found and fixed by Claude, an AI
+model by Anthropic, in a review Craig Oliver asked it to do.
+
 - Security: a `.tstudio` package can no longer make git run commands of
   its own. The import (and its check, which runs by itself when a package
   is double-clicked) used the git settings and hooks that came inside the
