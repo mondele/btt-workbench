@@ -42,6 +42,7 @@ begin
     for H in CheckChunks(Book, C, Groups) do
       L.Add(CheckNumber(H.Id) + ' ' + H.Ref + ' ' + H.Detail);
     L.Sort;
+    L.LineBreak := #10;
     Result := L.Text;
   finally
     L.Free;
@@ -684,6 +685,7 @@ begin
     for H in CheckChunks(Book, C, Groups, Source) do
       L.Add(CheckNumber(H.Id) + ' ' + H.Ref + ' ' + H.Detail);
     L.Sort;
+    L.LineBreak := #10;
     Result := L.Text;
   finally
     L.Free;
