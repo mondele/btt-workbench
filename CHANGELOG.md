@@ -24,6 +24,11 @@ Each release's section below is also its release notes on GitHub.
   Workbench with "Failed to execute ... : 267". It is now an ordinary git
   error, as on Linux and macOS.
 
+- Fix (Windows): importing, downloading or renaming a project now and
+  then failed with "Could not move ... Nothing changed." when Windows
+  briefly would not let the new project folder be moved. The move is now
+  retried for about a second, and if it still fails the message says why.
+
 ## 0.3.1+69 — 2026-12-16
 
 The first three problems below were found and fixed by Claude, an AI

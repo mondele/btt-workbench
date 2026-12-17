@@ -31,7 +31,7 @@ type
 implementation
 
 uses
-  fpjson, WBJson;
+  fpjson, WBJson, WBFiles;
 
 resourcestring
   rsTitle = 'Convert ULB project to REG';
@@ -147,7 +147,7 @@ begin
 
     { Rename first: if that fails nothing has changed. If the manifest
       write then fails, put the folder name back. }
-    if not RenameFile(ProjectDir, NewDir) then
+    if not MoveWithRetry(ProjectDir, NewDir) then
     begin
       Reporter.Error(Format(rsRenameFailed, [ProjectDir, NewDir]));
       Exit;
@@ -157,7 +157,7 @@ begin
     except
       on E: Exception do
       begin
-        RenameFile(NewDir, ProjectDir);
+        MoveWithRetry(NewDir, ProjectDir);
         Reporter.Error(Format(rsWriteFailed, [E.Message]));
         Exit;
       end;

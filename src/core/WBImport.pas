@@ -786,21 +786,21 @@ end;
 
 function DoOverwrite(const Ctx: TImportContext; const LocalDir, ImportedDir: string): Integer;
 var
-  Backup: string;
+  Backup, Why: string;
 begin
   Result := 1;
   ForceDirectories(Ctx.BackupRoot);
   Backup := IncludeTrailingPathDelimiter(Ctx.BackupRoot) + ExtractFileName(LocalDir) +
     '-' + FormatDateTime('yyyymmdd-hhnnss', Now);
-  if not RenameFile(LocalDir, Backup) then
+  if not MoveWithRetry(LocalDir, Backup, Why) then
   begin
-    Ctx.Reporter.Error(Format(rsMoveFailed, [LocalDir, Backup]));
+    Ctx.Reporter.Error(Format(rsMoveFailed, [LocalDir, Backup]) + ' ' + Why);
     Exit;
   end;
-  if not RenameFile(ImportedDir, LocalDir) then
+  if not MoveWithRetry(ImportedDir, LocalDir, Why) then
   begin
-    RenameFile(Backup, LocalDir);
-    Ctx.Reporter.Error(Format(rsMoveFailed, [ImportedDir, LocalDir]));
+    MoveWithRetry(Backup, LocalDir);
+    Ctx.Reporter.Error(Format(rsMoveFailed, [ImportedDir, LocalDir]) + ' ' + Why);
     Exit;
   end;
   Ctx.Reporter.Info(Format(rsBackedUp, [Backup]));
@@ -818,12 +818,15 @@ end;
 
 { The imported copy becomes the project (new project, or overwrite). }
 procedure SimulatePlace(const Ctx: TImportContext; const Name, Src: string);
+var
+  Why: string;
 begin
   if DirectoryExists(SimDir(Ctx, Name)) then
     DeleteTree(SimDir(Ctx, Name));
   ForceDirectories(Ctx.SimRoot);
-  if not RenameFile(Src, SimDir(Ctx, Name)) then
-    Ctx.Reporter.Warn(Format(Pick(Ctx, rsSimulateFailed, rsSimulateFailedRepo), [Ctx.SourceLabel]));
+  if not MoveWithRetry(Src, SimDir(Ctx, Name), Why) then
+    Ctx.Reporter.Warn(Format(Pick(Ctx, rsSimulateFailed, rsSimulateFailedRepo),
+      [Ctx.SourceLabel]) + ' ' + Why);
 end;
 
 { Merge into the scratch copy, cloning the real project first if needed.
@@ -972,9 +975,9 @@ begin
         Exit(0);
       end;
       ForceDirectories(Ctx.TargetDir);
-      if not RenameFile(Src, Dest) then
+      if not MoveWithRetry(Src, Dest, ErrorMsg) then
       begin
-        Ctx.Reporter.Error(Format(rsMoveFailed, [Src, Dest]));
+        Ctx.Reporter.Error(Format(rsMoveFailed, [Src, Dest]) + ' ' + ErrorMsg);
         Exit;
       end;
       Ctx.Reporter.Info(Format(rsAdded, [Name]));

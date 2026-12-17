@@ -40,7 +40,7 @@ implementation
 
 uses
   fpjson, WBJson, WBDataPaths, WBSuggest, WBProject, WBGit, WBImport, WBLanguages, WBLangTag,
-  WBCrossScan, WBCrossRepair;
+  WBCrossScan, WBCrossRepair, WBFiles;
 
 resourcestring
   rsTitle = 'Change project language';
@@ -481,7 +481,7 @@ begin
       Continue;
     end;
     if (P.NewFolder <> P.Folder) and
-       not RenameFile(TargetDir + P.Folder, TargetDir + P.NewFolder) then
+       not MoveWithRetry(TargetDir + P.Folder, TargetDir + P.NewFolder) then
     begin
       Reporter.Warn(Format(rsRenameFailed, [P.Folder, P.NewFolder]));
       Inc(Changed);
