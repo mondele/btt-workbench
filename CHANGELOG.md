@@ -15,6 +15,15 @@ Each release's section below is also its release notes on GitHub.
   to git but there was nothing to commit. The same could stop an upload,
   a language change or a repair that commits loose work first.
 
+- Fix (Windows): a git argument holding both a space and a double quote
+  (a file name or setting with quotes in it) reached git split into
+  several, and an empty one was dropped. Workbench now quotes every
+  argument itself, by the rules Windows programs use to split them.
+
+- Fix (Windows): git run in a folder that does not exist stopped
+  Workbench with "Failed to execute ... : 267". It is now an ordinary git
+  error, as on Linux and macOS.
+
 ## 0.3.1+69 — 2026-12-16
 
 The first three problems below were found and fixed by Claude, an AI

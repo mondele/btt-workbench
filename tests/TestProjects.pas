@@ -270,6 +270,7 @@ procedure TestGitRisks(const TempRoot: string);
 var
   Dir, Mark, Output: string;
   Risks: TStringArray;
+  G: TGitResult;
 begin
   MakeProject('rrr_tit_text_reg', 'rrr', 'tit', 'text', 'reg', ['en_ulb'], [],
     ['01/01.txt=\v 1 a']);
@@ -310,6 +311,17 @@ begin
   Risks := GitRisks(Dir);
   Check(Pos('fsmonitor', string.Join(';', Risks)) = 0,
     'core.fsmonitor = true (git''s own daemon) is not reported');
+
+  { The settings above reach git whole on Windows only if quoted there }
+  Check((QuoteWindowsArg('plain') = 'plain') and (QuoteWindowsArg('') = '""') and
+    (QuoteWindowsArg('a b') = '"a b"') and
+    (QuoteWindowsArg('touch "C:\x y\m"; false') = '"touch \"C:\x y\m\"; false"') and
+    (QuoteWindowsArg('C:\with space\') = '"C:\with space\\"') and
+    (QuoteWindowsArg('x\"y') = '"x\\\"y"'),
+    'arguments quoted for a Windows command line');
+  G := RunGit(Dir + PathDelim + 'missing', ['status']);
+  Check((G.ExitCode <> 0) and (Pos('cannot change to', G.ErrorOutput) > 0),
+    'git in a missing folder fails instead of raising');
   DeleteTree(Dir);
 end;
 
@@ -357,7 +369,7 @@ begin
     ['01/01.txt=\v 1 a \v 2 b \v 3 c']);
   { Remove the chunk's blob: HEAD still resolves, only fsck notices. }
   Blob := GitText(Target + 'lll_tit_text_reg', ['rev-parse', 'HEAD:01/01.txt']);
-  DeleteFile(Target + 'lll_tit_text_reg' + PathDelim + '.git' + PathDelim + 'objects' +
+  DeleteFileForced(Target + 'lll_tit_text_reg' + PathDelim + '.git' + PathDelim + 'objects' +
     PathDelim + Copy(Blob, 1, 2) + PathDelim + Copy(Blob, 3, MaxInt));
   MakeProject('mmm_tit_text_reg', 'mmm', 'tit', 'text', 'reg', [], [], []);
   WriteFileText(Target + 'mmm_tit_text_reg' + PathDelim + 'manifest.json',

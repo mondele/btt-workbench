@@ -18,6 +18,9 @@ procedure Section(const Name: string);
 function ReadFileText(const Path: string): string;
 procedure WriteFileText(const Path, Text: string);
 procedure DeleteTree(const Dir: string);
+{ DeleteFile that also removes a read-only file, as git writes its objects
+  (Windows will not delete one otherwise). }
+function DeleteFileForced(const Path: string): Boolean;
 { Parse Args with the module's CLI parser, validate, execute. Caller frees
   Reporter. }
 function RunModule(const ModuleId: string; const Args: array of string;
@@ -75,6 +78,12 @@ end;
 procedure DeleteTree(const Dir: string);
 begin
   WBFiles.DeleteTree(Dir);
+end;
+
+function DeleteFileForced(const Path: string): Boolean;
+begin
+  FileSetAttr(Path, 0);
+  Result := DeleteFile(Path);
 end;
 
 function RunModule(const ModuleId: string; const Args: array of string;

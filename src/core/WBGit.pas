@@ -44,6 +44,12 @@ function SafeGitArgs: TStringArray;
   run a command: one 'key = value' or 'hooks/name' entry each. Read from the
   file, without following its includes (an include is itself reported). }
 function GitRisks(const Dir: string): TStringArray;
+{ S quoted for a Windows command line, as CommandLineToArgvW and the C
+  runtime split it again: in double quotes when it holds a space, tab or
+  quote or is empty, with backslashes doubled where they come before a
+  quote. TProcess leaves an argument holding a quote as it is, but would
+  pass 'touch "x"; false' unquoted and drop an empty argument. }
+function QuoteWindowsArg(const S: string): string;
 
 implementation
 
@@ -94,6 +100,34 @@ begin
   Result := RunGitEnv(WorkDir, Args, []);
 end;
 
+function QuoteWindowsArg(const S: string): string;
+var
+  C: Char;
+  Slashes: Integer;
+begin
+  if (S <> '') and (LastDelimiter(' '#9'"', S) = 0) then
+    Exit(S);
+  Result := '"';
+  Slashes := 0;
+  for C in S do
+    case C of
+      '\':
+        begin
+          Inc(Slashes);
+          Result := Result + C;
+        end;
+      '"':
+        begin
+          Result := Result + StringOfChar('\', Slashes + 1) + C;
+          Slashes := 0;
+        end;
+    else
+      Result := Result + C;
+      Slashes := 0;
+    end;
+  Result := Result + StringOfChar('\', Slashes) + '"';
+end;
+
 function GitAtLeast(Major, Minor: Integer): Boolean;
 var
   V: string;
@@ -124,6 +158,13 @@ begin
     Result.ErrorOutput := 'git not found';
     Exit;
   end;
+  { Windows refuses to start a process in a missing folder and TProcess
+    raises; fail as git -C would instead, on every system. }
+  if (WorkDir <> '') and not DirectoryExists(WorkDir) then
+  begin
+    Result.ErrorOutput := 'fatal: cannot change to ''' + WorkDir + ''': No such file or directory';
+    Exit;
+  end;
   P := TProcess.Create(nil);
   OutS := TStringStream.Create('');
   ErrS := TStringStream.Create('');
@@ -131,9 +172,9 @@ begin
     P.Executable := GitExecutable;
     P.CurrentDirectory := WorkDir;
     for A in SafeGitArgs do
-      P.Parameters.Add(A);
+      P.Parameters.Add({$IFDEF WINDOWS}QuoteWindowsArg(A){$ELSE}A{$ENDIF});
     for A in Args do
-      P.Parameters.Add(A);
+      P.Parameters.Add({$IFDEF WINDOWS}QuoteWindowsArg(A){$ELSE}A{$ENDIF});
     for I := 0 to GetEnvironmentVariableCount - 1 do
       P.Environment.Add(GetEnvironmentString(I));
     P.Environment.Values['LC_ALL'] := 'C';
@@ -142,7 +183,15 @@ begin
       P.Environment.Values[Copy(A, 1, Pos('=', A) - 1)] := Copy(A, Pos('=', A) + 1, MaxInt);
     P.Options := [poUsePipes, poNoConsole];
     P.ShowWindow := swoHIDE;
-    P.Execute;
+    try
+      P.Execute;
+    except
+      on E: EProcess do
+      begin
+        Result.ErrorOutput := E.Message;
+        Exit;
+      end;
+    end;
     { Drain both pipes while running so a chatty git cannot block. }
     while P.Running do
       if not (ReadAll(P.Output, OutS) or ReadAll(P.Stderr, ErrS)) then

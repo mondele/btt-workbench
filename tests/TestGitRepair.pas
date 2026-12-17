@@ -155,7 +155,7 @@ begin
   Obj := Trim(RunGit(Broken, ['rev-parse', 'HEAD']).Output);
   Check(Length(Obj) = 40, 'test repo has a commit');
   if Length(Obj) = 40 then
-    DeleteFile(Broken + '.git' + PathDelim + 'objects' + PathDelim + Copy(Obj, 1, 2) +
+    DeleteFileForced(Broken + '.git' + PathDelim + 'objects' + PathDelim + Copy(Obj, 1, 2) +
       PathDelim + Copy(Obj, 3, MaxInt));
   DeleteFile(Broken + '.git' + PathDelim + 'HEAD');
   DeleteFile(Broken + '.git' + PathDelim + 'config');
