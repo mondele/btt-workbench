@@ -344,6 +344,11 @@ begin
   R := RunGit(RepoDir, ['add', '--all']);
   if R.ExitCode <> 0 then
     Exit(False);
+  { git status can list a file whose line ends alone changed (core.autocrlf,
+    the Git for Windows default: a CRLF checkout rewritten with LF), yet add
+    stages nothing for it. Nothing staged is nothing to commit, not a failure. }
+  if RunGit(RepoDir, ['diff', '--cached', '--quiet']).ExitCode = 0 then
+    Exit(True);
   R := RunGitCommitting(RepoDir, ['commit', '-q', '-m', Message]);
   Result := R.ExitCode = 0;
 end;

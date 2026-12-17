@@ -6,6 +6,15 @@ commit count (see [README](README.md#building)).
 
 Each release's section below is also its release notes on GitHub.
 
+## Unreleased
+
+- Fix (Windows): merging a `.tstudio` package into an existing project
+  failed with "Merge failed: git commit" and left the project as it was,
+  although the merge itself had worked. Git for Windows checks files out
+  with CRLF line ends; the merged manifest, written with LF, looked changed
+  to git but there was nothing to commit. The same could stop an upload,
+  a language change or a repair that commits loose work first.
+
 ## 0.3.1+69 — 2026-12-16
 
 The first three problems below were found and fixed by Claude, an AI

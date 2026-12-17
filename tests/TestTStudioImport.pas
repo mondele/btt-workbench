@@ -408,6 +408,21 @@ begin
   Check((Code = 0) and (Pos('true child', ReadFileText(Local + '/01/04.txt')) > 0),
     'fast-forward merge brings the change in');
 
+  { A CRLF checkout (core.autocrlf=true, as Git for Windows sets it): the
+    manifest rewritten with LF shows in git status but stages nothing }
+  Root := Base; Fresh('crlf');
+  Work := NewProject(Root + 'remote');
+  Local := Target + 'xyz_tit_text_reg';
+  Git(Target, ['-c', 'core.autocrlf=true', 'clone', '-q', Work, Local]);
+  Git(Local, ['remote', 'remove', 'origin']);
+  Git(Local, ['config', 'core.autocrlf', 'true']);
+  WriteChunk(Work, '01/04.txt', '\v 4 To Titus, my true child');
+  Commit(Work, 'edit 01-04');
+  Code := Import(Pack(Work), ['--on-existing', 'merge'], Log);
+  Check((Code = 0) and (Pos('true child', ReadFileText(Local + '/01/04.txt')) > 0) and
+    (Trim(RunGit(Local, ['status', '--porcelain']).Output) = ''),
+    'merge into a CRLF checkout (core.autocrlf=true) succeeds');
+
   { Both sides changed different chunks: clean merge }
   Root := Base; Fresh('clean');
   Work := NewProject(Root + 'remote');
