@@ -92,6 +92,7 @@ uses
 
 resourcestring
   rsFetching = 'Downloading %s: %d of %d...';
+  rsFetchStalled = 'no answer after %d s; given up';
   rsFetchFailed = 'Could not download %s (%s); it is left out, as BTT-Writer leaves it out.';
   rsCatalogFailed = 'Could not download %s: %s';
   rsBadCatalog = '%s is not what was expected (%s).';
@@ -562,13 +563,21 @@ begin
   end;
 end;
 
+const
+  { Each GET has a 60 s timeout, but some waits are outside it (WinHTTP's
+    proxy lookup, for one). If no download finishes for this long, the ones
+    still out are reported as failed and their threads left behind, rather
+    than wait for ever. }
+  FetchStallMs = 300000;
+
 function FetchAll(const Urls: array of string; Connections: Integer;
   Reporter: TWBReporter; const What: string): TFetchedList;
 var
   Job: TFetchJob;
   Threads: array of TFetchThread;
-  I, Done, Shown: Integer;
-  Last: QWord;
+  I, Done, Shown, LastDone: Integer;
+  Last, Progress: QWord;
+  Stalled: Boolean;
 begin
   Result := nil;
   if Length(Urls) = 0 then
@@ -593,28 +602,65 @@ begin
       Threads[I].Start;
     end;
     Shown := -1;
+    LastDone := 0;
     Last := GetTickCount64;
+    Progress := Last;
+    Stalled := False;
     repeat
       Sleep(50);
       Job.Lock.Acquire;
       Done := Job.Done;
       Job.Lock.Release;
+      if Done <> LastDone then
+      begin
+        LastDone := Done;
+        Progress := GetTickCount64;
+      end
+      else if (Done < Length(Urls)) and (GetTickCount64 - Progress >= FetchStallMs) then
+        Stalled := True;
       if (Length(Urls) > 20) and (Done <> Shown) and (GetTickCount64 - Last >= 3000) then
       begin
         Reporter.Info(Format(rsFetching, [What, Done, Length(Urls)]));
         Shown := Done;
         Last := GetTickCount64;
       end;
-    until Done >= Length(Urls);
+    until Stalled or (Done >= Length(Urls));
+    if Stalled then
+    begin
+      { The stuck threads still hold Job: it and they are left, not freed.
+        The caller gets its own copy of the results; anything a stuck
+        thread brings back later is dropped. }
+      Job.Lock.Acquire;
+      try
+        Job.Next := Length(Job.Urls);
+        Result := Copy(Job.Results);
+        for I := 0 to High(Result) do
+          if Result[I].Url = '' then
+          begin
+            Result[I].Url := Job.Urls[I];
+            Result[I].Data := nil;
+            Result[I].Error := Format(rsFetchStalled, [FetchStallMs div 1000]);
+          end;
+        { Finished results now belong to the caller, unfinished ones to nobody. }
+        for I := 0 to High(Job.Results) do
+          Job.Results[I].Data := nil;
+      finally
+        Job.Lock.Release;
+      end;
+      Exit;
+    end;
     for I := 0 to High(Threads) do
     begin
       Threads[I].WaitFor;
       Threads[I].Free;
     end;
     Result := Job.Results;
-  finally
     Job.Lock.Free;
     Job.Free;
+  except
+    Job.Lock.Free;
+    Job.Free;
+    raise;
   end;
 end;
 

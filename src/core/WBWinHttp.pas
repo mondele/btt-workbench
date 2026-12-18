@@ -44,6 +44,7 @@ type
 const
   WinHttpDll = 'winhttp.dll';
   ACCESS_TYPE_DEFAULT_PROXY = 0;
+  ACCESS_TYPE_NO_PROXY = 1;
   ACCESS_TYPE_AUTOMATIC_PROXY = 4;    // Windows 8.1 and later
   FLAG_SECURE = $00800000;
   OPTION_SECURE_PROTOCOLS = 84;
@@ -118,6 +119,14 @@ begin
   Result := Host <> '';
 end;
 
+function IsLoopback(const Host: string): Boolean;
+var
+  H: string;
+begin
+  H := LowerCase(Host);
+  Result := (H = 'localhost') or (H = '::1') or (H = '[::1]') or (Copy(H, 1, 4) = '127.');
+end;
+
 function WinHttpRequest(const Method, URL, UserAgent, Headers, Body: string;
   ConnectMs, TimeoutMs: Integer; out Status: Integer; out ErrorCode: Cardinal): string;
 var
@@ -153,10 +162,18 @@ begin
   WHeaders := UTF8Decode(Headers);
   Connection := nil;
   Req := nil;
-  { The proxy settings of Windows; the automatic kind needs 8.1 or later. }
-  Session := WinHttpOpen(PWideChar(WAgent), ACCESS_TYPE_AUTOMATIC_PROXY, nil, nil, 0);
-  if Session = nil then
-    Session := WinHttpOpen(PWideChar(WAgent), ACCESS_TYPE_DEFAULT_PROXY, nil, nil, 0);
+  { The proxy settings of Windows; the automatic kind needs 8.1 or later.
+    This machine itself never goes through a proxy, and the automatic
+    lookup (WPAD, through the WinHTTP auto-proxy service) is a wait that
+    WinHttpSetTimeouts does not limit: a test run once sat in it for hours. }
+  if IsLoopback(Host) then
+    Session := WinHttpOpen(PWideChar(WAgent), ACCESS_TYPE_NO_PROXY, nil, nil, 0)
+  else
+  begin
+    Session := WinHttpOpen(PWideChar(WAgent), ACCESS_TYPE_AUTOMATIC_PROXY, nil, nil, 0);
+    if Session = nil then
+      Session := WinHttpOpen(PWideChar(WAgent), ACCESS_TYPE_DEFAULT_PROXY, nil, nil, 0);
+  end;
   if Session = nil then
     Exit(Fail);
   try
