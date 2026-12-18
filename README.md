@@ -31,9 +31,20 @@ From a release (dist/ when building):
 - Without installing: unpack the `.tar.gz` or `.zip` and run the programs
   from that folder.
 
-Either way, BTT Workbench needs git 2.38 or newer (on Windows, Git for
-Windows, which the BTT-Writer installer sets up). The Windows installer
-warns when it can't find it.
+Either way, BTT Workbench needs git 2.38 or newer:
+- Windows: it comes with its own, MinGit (the minimal Git for Windows), in
+  the `git` folder beside the program. The Git for Windows that BTT-Writer
+  installs (2.33) is older; it is left as it is, and so is the PATH.
+- Linux: the `.deb` asks for git 2.38 or newer. Ubuntu 22.04's git is
+  older; the git-core PPA (`sudo add-apt-repository ppa:git-core/ppa`) has
+  a current one.
+- macOS: the git of Apple's Command Line Tools (Apple Git 2.39 or newer).
+  When they are missing, BTT Workbench offers to install them.
+
+When git is missing or older than 2.38, BTT Workbench says so when it
+starts (and `btw` before each module). Tick "Don't show this again", or
+run `btw settings --hide-git-warning`, to stop that warning;
+`--show-git-warning` brings it back.
 
 ## Modules
 
@@ -45,7 +56,7 @@ warns when it can't find it.
 | `library-languages` | Does what BTT-Writer's **Update Languages** does to its `index.sqlite` (target languages, temporary languages and their approved codes, the new-language questions), downloading the four catalogs at once: about 1.5 s. The rows are the ones BTT-Writer writes, row ids included. Reports what changed: languages added, removed and changed, and projects here whose language code the update removes. Replaces BTT-Writer's `index.sqlite` (or `--library-db`) only while BTT-Writer is not running, keeping the old one beside it as `index.sqlite.before-<date-time>`; `--output` writes elsewhere instead, `--dry-run` (Check) only reports. |
 | `library-sources` | Does what BTT-Writer's **Update Sources** does (the source list: projects, source languages, resources, translationAcademy), downloading several catalogs at once (`--connections`, default 8): about 30 s where BTT-Writer 1.6.0 takes 3.5-5.5 minutes. Reports the source languages and resources (language/project/resource) added, removed and changed. Same options as `library-languages`, plus `--server`. The source texts themselves are not downloaded. |
 | `language-change` | Gives the checked projects another language code, name or text direction, so that a language's projects agree (BTT-Writer copies these into each project when it is made and never updates them). Find by `--language` (a code or a first part), check the projects (`--project <folder>`... or `--all`), and give `--code` (empty: keep), `--name` and `--direction ltr\|rtl` (both default to the language database's entry for the code, else the project's own). Each project's manifest is changed and committed, uncommitted work first, and its folder renamed to match a new code; a project whose new folder exists is left alone. `--dry-run` reports what would change. WACS is not changed: a project with a new code uploads to a repo of its new name. |
-| `settings` | Shows where BTT Workbench finds BTT-Writer's data folder and the source texts bundled with BTT-Writer (used to check chunking), and where each comes from. `--btt-writer <folder>` and `--data-dir <folder>` save locations for computers where they aren't found automatically; `--clear` forgets them. Installs are found in the usual folders, through the `btt-writer` command and (Linux) BTT-Writer's desktop entries. |
+| `settings` | Shows where BTT Workbench finds BTT-Writer's data folder and the source texts bundled with BTT-Writer (used to check chunking), and where each comes from. `--btt-writer <folder>` and `--data-dir <folder>` save locations for computers where they aren't found automatically; `--clear` forgets them. Also shows which git is used and its version; `--hide-git-warning` and `--show-git-warning` turn off and on the warning about a missing or too old git. Installs are found in the usual folders, through the `btt-writer` command and (Linux) BTT-Writer's desktop entries. |
 | `wacs-account` | Logs in to WACS (`--username`; the password is asked for and never saved) and keeps only a login token, named for this computer, in the settings file (owner-only). `--logout` forgets it (with `--password`, also deletes it on WACS). With no options, shows who is logged in and checks the token still works. |
 | `wacs-download` | Finds BTT-Writer projects on WACS by `--language`, `--book`, `--type` (and `--owner`), shows each repo's state from the BIEL Public Data API (Primary, Active, Inactive; information only), whether the project is already here, and notes (consolidated, private, empty). Check the repos wanted (GUI: Find, then tick; CLI: `--list` to see them, then `--repo owner/name`... or `--all`). Downloads go through the same placing and merging as `tstudio-import`: `--on-existing stop\|merge\|overwrite`, and `--on-conflict skip\|commit` (skip leaves a project alone if a merge would conflict). `--dry-run` checks the whole list in order. Private repos need `wacs-account`. |
 | `wacs-upload` | Uploads the checked local projects to WACS one after another, as BTT-Writer's Upload does: commits loose work, moves `main` to `master`, creates `<owner>/<project>` if missing, pushes `master`. The owner is you unless `--owner` names an organisation. When WACS has newer work, `--when-ahead skip` (default) leaves the project for later and `merge` brings the server's work in first (`--on-conflict skip\|commit` as for downloads). The server copy is compared in a scratch clone; `--dry-run` reports what each project needs. Needs `wacs-account`. |
@@ -143,8 +154,9 @@ Web access goes through macOS's own NSURLSession, so no OpenSSL is needed.
 For Windows, cross-build from Linux once FPC has its win64 units:
 `./build.sh --win64` (the CLI and the GUI). The `.exe` files use only DLLs that come with
 Windows: web access goes through Windows' own WinHTTP, so no OpenSSL is
-needed. They do need git for Windows (2.38 or newer), which the
-BTT-Writer installer sets up.
+needed. The Windows packages (`tools/package-win.sh`, `tools/release.sh`)
+include MinGit, which `tools/fetch-mingit.sh` downloads once (pinned
+version, checked against its published SHA-256).
 
 ## Translating
 

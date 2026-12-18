@@ -8,6 +8,26 @@ Each release's section below is also its release notes on GitHub.
 
 ## Unreleased
 
+- Windows: BTT Workbench now comes with its own git (MinGit 2.56.1), in
+  the `git` folder beside the program. Merging a `.tstudio` package or a
+  WACS download into an existing project needs git 2.38 or newer, and the
+  Git for Windows that BTT-Writer installs is 2.33. BTT-Writer's Git and
+  the PATH are not changed. The installer no longer asks for Git for
+  Windows.
+
+- When git is missing or older than 2.38, BTT Workbench says so when it
+  starts, with what to do on that system (macOS: a button to install
+  Apple's Command Line Tools), and `btw` says so before running a module.
+  "Don't show this again" or `btw settings --hide-git-warning` stops it;
+  `--show-git-warning` brings it back. `settings` also shows which git is
+  used and its version.
+
+- Fix (Windows): a download in `library-languages` or `library-sources`
+  could wait for ever (seen once in seven test runs): Windows' automatic
+  proxy lookup has no time limit. Workbench no longer looks up a proxy
+  for this computer itself, and a download that gets no answer for five
+  minutes is now reported as failed.
+
 - Fix (Windows): merging a `.tstudio` package into an existing project
   failed with "Merge failed: git commit" and left the project as it was,
   although the merge itself had worked. Git for Windows checks files out

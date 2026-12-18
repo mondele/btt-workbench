@@ -344,6 +344,16 @@ linker warnings are harmless.
   "aaa<tab>x" and "aaa-x-old<tab>y" interleave.
 - A standalone FPC program using these units needs `cwstring` (lazbuild
   programs here do without), or string conversion is very slow or fails.
+- Which git: `WBGit.GitExecutable` = `GitExecutableOverride` (tests),
+  `BTW_GIT`, then on Windows the bundled MinGit (`git\cmd\git.exe`
+  beside the program; `tools/fetch-mingit.sh` pins version and SHA-256,
+  package-win.sh and release.sh include it), then PATH. Minimum 2.38
+  (`GitMinMajor/Minor`; `merge-tree --write-tree`). `CheckGit` /
+  `GitCheckMessage` give the per-system advice; the GUI shows it at start
+  (`src/gui/WBGitWarning.pas`, "Don't show this again"), btw before each
+  module but `settings`; `[git] warn-old=off` turns both off (`settings
+  --hide-git-warning` / `--show-git-warning`). BTT-Writer's own Git for
+  Windows (2.33) and the PATH are never touched.
 - Run git through `WBGit.RunGit`: no shell, `LC_ALL=C`, both pipes
   drained, and `SafeGitArgs` (`-c` overrides for fsmonitor, hooksPath,
   credential.helper and gpg signing) before every command, so a project's

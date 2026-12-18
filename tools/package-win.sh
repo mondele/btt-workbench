@@ -7,7 +7,8 @@
 #
 #   tools/package-win.sh   (after ./build.sh --win64; tools/release.sh calls it)
 #
-# Needs makensis (apt install nsis).
+# Needs makensis (apt install nsis), and MinGit (tools/fetch-mingit.sh
+# downloads it once).
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -32,6 +33,7 @@ for f in btt-workbench.exe btw.exe; do
 done
 cp README.md CHANGELOG.md LICENSE "$SRC/"
 cp installer/path.ps1 "$SRC/"
+tools/fetch-mingit.sh "$SRC/git" >/dev/null
 cp src/gui/BttWorkbench.ico "$SRC/btt-workbench.ico"
 for po in locale/*/btt-workbench.po; do
   [[ -e "$po" ]] || continue

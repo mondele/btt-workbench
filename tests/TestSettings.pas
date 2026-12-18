@@ -13,7 +13,7 @@ procedure TestSettingsModule(const TempRoot: string);
 implementation
 
 uses
-  Classes, SysUtils, WBReporter, WBSettings, WBDataPaths, TestUtil;
+  Classes, SysUtils, {$IFDEF UNIX}BaseUnix,{$ENDIF} WBReporter, WBSettings, WBDataPaths, WBGit, TestUtil;
 
 function Run(const Args: array of string; out Output: string): Integer;
 var
@@ -25,6 +25,60 @@ begin
   for I := 0 to R.Count - 1 do
     Output := Output + LevelName(R.Levels[I]) + ': ' + R.Texts[I] + #10;
   R.Free;
+end;
+
+procedure TestGitCheck(const Root: string);
+var
+  Output, Version: string;
+  {$IFDEF UNIX}
+  Fake: string;
+  {$ENDIF}
+begin
+  Section('git check');
+  Check(VersionAtLeast('2.38.0', 2, 38) and VersionAtLeast('2.56.1', 2, 38) and
+    VersionAtLeast('3.0.0', 2, 38) and VersionAtLeast('2.38', 2, 38),
+    'versions from 2.38 on are new enough');
+  Check(not VersionAtLeast('2.33.0', 2, 38) and not VersionAtLeast('1.99.0', 2, 38) and
+    not VersionAtLeast('', 2, 38) and not VersionAtLeast('2', 2, 38),
+    'older or unreadable versions are not');
+
+  Check(GitWarningOn, 'the git warning is on by default');
+  Check(Run(['--hide-git-warning'], Output) = 0, '--hide-git-warning runs');
+  Check(not GitWarningOn and (Pos('Git warning: hidden', Output) > 0),
+    '... and turns the warning off');
+  Check(Run(['--clear'], Output) = 0, '--clear runs');
+  Check(not GitWarningOn, '--clear leaves the git warning as it is');
+  Check(Run(['--show-git-warning'], Output) = 0, '--show-git-warning runs');
+  Check(GitWarningOn and (Pos('Git warning: shown', Output) > 0), '... and turns it on again');
+  Check(Run(['--show-git-warning', '--hide-git-warning'], Output) = 1,
+    'both at once is refused');
+  Check(GitWarningOn, '... and changes nothing');
+
+  GitExecutableOverride := Root + 'no-such-git';
+  try
+    Check(CheckGit(Version) = gcMissing, 'a git that does not run counts as missing');
+    Check(GitCheckMessage(gcMissing, '') <> '', '... with a message');
+    {$IFDEF UNIX}
+    Fake := Root + 'old-git';
+    WriteFileText(Fake, '#!/bin/sh'#10'echo "git version 2.33.0.windows.2"'#10);
+    FpChmod(Fake, &755);
+    GitExecutableOverride := Fake;
+    Check((CheckGit(Version) = gcOld) and (Version = '2.33.0'), 'git 2.33 is too old');
+    Check(Pos('version 2.33.0', GitCheckMessage(gcOld, Version)) > 0,
+      '... and the message names the version');
+    Run([], Output);
+    Check(Pos('warning: The Git BTT Workbench found', Output) > 0,
+      'settings shows the warning about an old git');
+    WriteFileText(Fake, '#!/bin/sh'#10'echo "git version 2.39.5 (Apple Git-154)"'#10);
+    Check((CheckGit(Version) = gcOK) and (Version = '2.39.5'), 'Apple''s git 2.39 will do');
+    {$ENDIF}
+  finally
+    GitExecutableOverride := '';
+  end;
+  {$IFNDEF WINDOWS}
+  { Linux and macOS test machines have a current git (WBImport needs it). }
+  Check(CheckGit(Version) = gcOK, 'this computer''s git is new enough (' + Version + ')');
+  {$ENDIF}
 end;
 
 procedure TestSettingsModule(const TempRoot: string);
@@ -99,6 +153,7 @@ begin
     '--clear forgets both settings');
   if EnvFree then
     Check(BttWriterDataPath = DefaultBttWriterDataPath, 'data folder back to the default');
+  TestGitCheck(Root);
 end;
 
 end.

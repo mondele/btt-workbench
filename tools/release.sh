@@ -3,7 +3,8 @@
 # and packed under the version name in dist/:
 #
 #   dist/btt-workbench-<version>-linux-x86_64.tar.gz   btt-workbench, btw
-#   dist/btt-workbench-<version>-win64.zip             btt-workbench.exe, btw.exe
+#   dist/btt-workbench-<version>-win64.zip             btt-workbench.exe, btw.exe,
+#                                                      git\ (MinGit, tools/fetch-mingit.sh)
 #
 # each with README.md, CHANGELOG.md, LICENSE and the translations
 # (locale/*/*.po), and the installers made from the same files:
@@ -123,6 +124,7 @@ LINUX="$NAME-linux-x86_64"
 WINDOWS="$NAME-win64"
 stage "$LINUX" btt-workbench btw
 stage "$WINDOWS" btt-workbench.exe btw.exe
+tools/fetch-mingit.sh "dist/$WINDOWS/git" >/dev/null
 rm -f "dist/$LINUX.tar.gz" "dist/$WINDOWS.zip"
 tar -C dist -czf "dist/$LINUX.tar.gz" "$LINUX"
 (cd dist && zip -qr "$WINDOWS.zip" "$WINDOWS")

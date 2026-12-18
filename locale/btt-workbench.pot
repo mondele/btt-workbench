@@ -57,6 +57,10 @@ msgstr ""
 msgid "error: "
 msgstr ""
 
+#: btw:rshidegitwarning
+msgid "(To stop this warning: btw settings --hide-git-warning)"
+msgstr ""
+
 #: modcrosscheck:rstitle
 msgid "Text copied between books"
 msgstr ""
@@ -776,8 +780,8 @@ msgstr ""
 
 #: modlibrarysources:rsoptserverhelp
 msgid ""
-"Where the source catalog comes from (default: BTT-Writer's, https://"
-"api.bibletranslationtools.org)"
+"Where the source catalog comes from (default: BTT-Writer's, https://api."
+"bibletranslationtools.org)"
 msgstr ""
 
 #: modprojects:rstitle
@@ -1254,6 +1258,51 @@ msgstr ""
 
 #: modsettings:rscleared
 msgid "Saved settings forgotten."
+msgstr ""
+
+#: modsettings:rsopthidegitwarning
+msgid "Hide the Git warning"
+msgstr ""
+
+#: modsettings:rsopthidegitwarninghelp
+msgid "Stop warning when Git is missing or older than 2.38"
+msgstr ""
+
+#: modsettings:rsoptshowgitwarning
+msgid "Show the Git warning"
+msgstr ""
+
+#: modsettings:rsoptshowgitwarninghelp
+msgid "Warn again when Git is missing or older than 2.38"
+msgstr ""
+
+#: modsettings:rsbothgitwarning
+msgid ""
+"Choose either hiding or showing the Git warning, not both. Nothing saved."
+msgstr ""
+
+#: modsettings:rsgitline
+msgid "Git: %s (version %s, %s)"
+msgstr ""
+
+#: modsettings:rsgitnone
+msgid "Git: not found"
+msgstr ""
+
+#: modsettings:rsgitfrombundled
+msgid "the one installed with BTT Workbench"
+msgstr ""
+
+#: modsettings:rsgitfrompath
+msgid "found on the PATH"
+msgstr ""
+
+#: modsettings:rsgitwarningon
+msgid "Git warning: shown when Git is missing or too old"
+msgstr ""
+
+#: modsettings:rsgitwarningoff
+msgid "Git warning: hidden"
 msgstr ""
 
 #: modsettings:rsnosources
@@ -1783,8 +1832,8 @@ msgstr ""
 
 #: modulb2reg:rsdescription
 msgid ""
-"Changes a BTT-Writer target translation from ULB to REG: updates "
-"manifest.json and renames the project folder from *_ulb to *_reg."
+"Changes a BTT-Writer target translation from ULB to REG: updates manifest."
+"json and renames the project folder from *_ulb to *_reg."
 msgstr ""
 
 #: modulb2reg:rsoptproject
@@ -2319,6 +2368,80 @@ msgstr ""
 msgid "Unexpected argument: %s"
 msgstr ""
 
+#: wbgit:rsgitmissingwindows
+msgid ""
+"Git was not found. BTT Workbench comes with its own Git, in the \"git\" "
+"folder beside the program, and that folder is missing. Reinstall BTT "
+"Workbench."
+msgstr ""
+
+#: wbgit:rsgitmissinglinux
+msgid ""
+"Git was not found. BTT Workbench needs Git %s or later to read, repair, "
+"download and upload projects. Install it with your package manager (for "
+"example: sudo apt install git)."
+msgstr ""
+
+#: wbgit:rsgitmissingmac
+msgid ""
+"Git was not found. BTT Workbench needs Git %s or later to read, repair, "
+"download and upload projects."
+msgstr ""
+
+#: wbgit:rsgitnocommandlinetools
+msgid ""
+"Git is not installed. BTT Workbench uses the Git in Apple's Command Line "
+"Tools. To install them, run in Terminal: xcode-select --install"
+msgstr ""
+
+#: wbgit:rsgitold
+msgid ""
+"The Git BTT Workbench found (%s, version %s) is older than %s. Projects "
+"still open and save, but downloads and imports that have to merge into an "
+"existing project will fail."
+msgstr ""
+
+#: wbgit:rsgitoldwindows
+msgid ""
+"BTT Workbench comes with a newer Git, in the \"git\" folder beside the "
+"program. If BTW_GIT is set, clear it; otherwise reinstall BTT Workbench. "
+"(BTT-Writer's own Git is not changed.)"
+msgstr ""
+
+#: wbgit:rsgitoldlinux
+msgid ""
+"Update git with your package manager. Ubuntu 22.04 and other older systems "
+"have an older git: the git-core PPA has a current one (sudo add-apt-"
+"repository ppa:git-core/ppa, then sudo apt install git)."
+msgstr ""
+
+#: wbgit:rsgitoldmac
+msgid ""
+"Update Apple's Command Line Tools in System Settings > General > Software "
+"Update (or in Terminal: softwareupdate --list). If Xcode is selected instead "
+"(xcode-select -p), update Xcode."
+msgstr ""
+
+#: wbgitwarning:rstitle
+msgid "Git"
+msgstr ""
+
+#: wbgitwarning:rsdontshow
+msgid "Don't show this again"
+msgstr ""
+
+#: wbgitwarning:rsok
+msgid "OK"
+msgstr ""
+
+#: wbgitwarning:rsinstalltools
+msgid "Install Command Line Tools"
+msgstr ""
+
+#: wbgitwarning:rssettingshint
+msgid "The warning can be turned on again in Settings (Show the Git warning)."
+msgstr ""
+
 #: wbhttp:rsunreachable
 msgid "Could not reach %s (%s)."
 msgstr ""
@@ -2707,6 +2830,10 @@ msgstr ""
 
 #: wblibraryupdate:rsfetching
 msgid "Downloading %s: %d of %d..."
+msgstr ""
+
+#: wblibraryupdate:rsfetchstalled
+msgid "no answer after %d s; given up"
 msgstr ""
 
 #: wblibraryupdate:rsfetchfailed

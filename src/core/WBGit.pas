@@ -28,7 +28,42 @@ type
     ErrorOutput: string; // stderr
   end;
 
+const
+  { git merge-tree --write-tree (WBImport's merge preflight) needs 2.38. }
+  GitMinMajor = 2;
+  GitMinMinor = 38;
+
+type
+  TGitCheck = (gcOK, gcMissing, gcOld,
+    gcNoCommandLineTools);  // macOS: /usr/bin/git is only Apple's installer stub
+
+{ The git that is run: BTW_GIT, then (Windows) the MinGit installed with
+  Workbench in git\ beside the program, then git on PATH. '' if none. }
+function GitExecutable: string;
+{ Where GitExecutable came from: 'BTW_GIT', 'bundled' or 'PATH' ('' if none). }
+function GitSource: string;
 function GitAvailable: Boolean;
+{ "2.43.0" from "git version 2.43.0[.windows.1]"; '' if git did not run. }
+function GitVersion: string;
+{ True if Version ("2.43.0") is at least Major.Minor. }
+function VersionAtLeast(const Version: string; Major, Minor: Integer): Boolean;
+{ Is there a git, and is it new enough? Version is what it says it is. }
+function CheckGit(out Version: string): TGitCheck;
+{ What is wrong and what to do about it, for this system; '' for gcOK. }
+function GitCheckMessage(Check: TGitCheck; const Version: string): string;
+{ The warning shown when CheckGit is not gcOK (GUI at start, CLI on
+  stderr). On unless turned off: settings --hide-git-warning, or the
+  GUI dialog's "Don't show this again". }
+function GitWarningOn: Boolean;
+procedure SetGitWarningOn(Value: Boolean);
+var
+  { Set by tests: the git to run, ahead of BTW_GIT. }
+  GitExecutableOverride: string = '';
+
+{$IFDEF DARWIN}
+{ Asks macOS to install the Command Line Tools (its own dialog). }
+procedure RequestCommandLineTools;
+{$ENDIF}
 function RunGit(const WorkDir: string; const Args: array of string): TGitResult;
 { RunGit with extra NAME=value environment entries, e.g. git config passed
   as GIT_CONFIG_COUNT/KEY_n/VALUE_n so it stays out of the argument list
@@ -66,17 +101,177 @@ begin
     '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false'];
 end;
 
+resourcestring
+  rsGitMissingWindows = 'Git was not found. BTT Workbench comes with its own Git, in the ' +
+    '"git" folder beside the program, and that folder is missing. Reinstall BTT Workbench.';
+  rsGitMissingLinux = 'Git was not found. BTT Workbench needs Git %s or later to read, ' +
+    'repair, download and upload projects. Install it with your package manager ' +
+    '(for example: sudo apt install git).';
+  rsGitMissingMac = 'Git was not found. BTT Workbench needs Git %s or later to read, ' +
+    'repair, download and upload projects.';
+  rsGitNoCommandLineTools = 'Git is not installed. BTT Workbench uses the Git in Apple''s ' +
+    'Command Line Tools. To install them, run in Terminal: xcode-select --install';
+  rsGitOld = 'The Git BTT Workbench found (%s, version %s) is older than %s. Projects ' +
+    'still open and save, but downloads and imports that have to merge into an existing ' +
+    'project will fail.';
+  rsGitOldWindows = 'BTT Workbench comes with a newer Git, in the "git" folder beside ' +
+    'the program. If BTW_GIT is set, clear it; otherwise reinstall BTT Workbench. ' +
+    '(BTT-Writer''s own Git is not changed.)';
+  rsGitOldLinux = 'Update git with your package manager. Ubuntu 22.04 and other older ' +
+    'systems have an older git: the git-core PPA has a current one (sudo ' +
+    'add-apt-repository ppa:git-core/ppa, then sudo apt install git).';
+  rsGitOldMac = 'Update Apple''s Command Line Tools in System Settings > General > ' +
+    'Software Update (or in Terminal: softwareupdate --list). If Xcode is selected ' +
+    'instead (xcode-select -p), update Xcode.';
+
+const
+  GitSection = 'git';
+  GitWarnKey = 'warn-old';
+
+function BundledGit: string;
+begin
+  {$IFDEF WINDOWS}
+  Result := ExtractFilePath(ParamStr(0)) + 'git\cmd\git.exe';
+  if not FileExists(Result) then
+    Result := '';
+  {$ELSE}
+  Result := '';
+  {$ENDIF}
+end;
+
 function GitExecutable: string;
 begin
+  if GitExecutableOverride <> '' then
+    Exit(GitExecutableOverride);
   Result := Trim(GetEnvironmentVariable('BTW_GIT'));
+  if Result = '' then
+    Result := BundledGit;
   if Result = '' then
     Result := ExeSearch({$IFDEF WINDOWS}'git.exe'{$ELSE}'git'{$ENDIF},
       GetEnvironmentVariable('PATH'));
 end;
 
+function GitSource: string;
+begin
+  if Trim(GetEnvironmentVariable('BTW_GIT')) <> '' then
+    Result := 'BTW_GIT'
+  else if BundledGit <> '' then
+    Result := 'bundled'
+  else if GitExecutable <> '' then
+    Result := 'PATH'
+  else
+    Result := '';
+end;
+
 function GitAvailable: Boolean;
 begin
   Result := GitExecutable <> '';
+end;
+
+function GitWarningOn: Boolean;
+begin
+  Result := GetSettingIn(GitSection, GitWarnKey) <> 'off';
+end;
+
+procedure SetGitWarningOn(Value: Boolean);
+begin
+  if Value then
+    SetSettingIn(GitSection, GitWarnKey, '')
+  else
+    SetSettingIn(GitSection, GitWarnKey, 'off');
+end;
+
+{$IFDEF DARWIN}
+function CommandLineToolsMissing: Boolean;
+var
+  Output: string;
+begin
+  { /usr/bin/git is a stub until the Command Line Tools (or Xcode) are
+    installed; running it pops up Apple's installer, so ask xcode-select. }
+  Result := (GitExecutable = '/usr/bin/git') and
+    not RunCommand('/usr/bin/xcode-select', ['-p'], Output, [poNoConsole]);
+end;
+
+procedure RequestCommandLineTools;
+var
+  Output: string;
+begin
+  RunCommand('/usr/bin/xcode-select', ['--install'], Output, [poNoConsole]);
+end;
+{$ENDIF}
+
+function VersionAtLeast(const Version: string; Major, Minor: Integer): Boolean;
+var
+  Parts: TStringArray;
+begin
+  Parts := Version.Split(['.']);
+  if Length(Parts) < 2 then
+    Exit(False);
+  Result := (StrToIntDef(Parts[0], 0) > Major) or
+    ((StrToIntDef(Parts[0], 0) = Major) and (StrToIntDef(Parts[1], 0) >= Minor));
+end;
+
+function GitVersion: string;
+var
+  R: TGitResult;
+  V: string;
+  Parts: TStringArray;
+begin
+  Result := '';
+  R := RunGit(GetCurrentDir, ['--version']);
+  if R.ExitCode <> 0 then
+    Exit;
+  { "git version 2.43.0" (Windows adds ".windows.1", Apple " (Apple Git-146)") }
+  V := Trim(R.Output);
+  if Copy(V, 1, 12) <> 'git version ' then
+    Exit;
+  V := Copy(V, 13, MaxInt);
+  if Pos(' ', V) > 0 then
+    SetLength(V, Pos(' ', V) - 1);
+  Parts := V.Split(['.']);
+  if Length(Parts) >= 3 then
+    Result := Parts[0] + '.' + Parts[1] + '.' + Parts[2]
+  else
+    Result := V;
+end;
+
+function CheckGit(out Version: string): TGitCheck;
+begin
+  Version := '';
+  {$IFDEF DARWIN}
+  if CommandLineToolsMissing then
+    Exit(gcNoCommandLineTools);
+  {$ENDIF}
+  if not GitAvailable then
+    Exit(gcMissing);
+  Version := GitVersion;
+  if Version = '' then
+    Result := gcMissing
+  else if VersionAtLeast(Version, GitMinMajor, GitMinMinor) then
+    Result := gcOK
+  else
+    Result := gcOld;
+end;
+
+function GitCheckMessage(Check: TGitCheck; const Version: string): string;
+var
+  Min: string;
+begin
+  Min := IntToStr(GitMinMajor) + '.' + IntToStr(GitMinMinor);
+  case Check of
+    gcMissing:
+      Result := {$IF DEFINED(WINDOWS)}rsGitMissingWindows
+        {$ELSEIF DEFINED(DARWIN)}Format(rsGitMissingMac, [Min]) + ' ' + rsGitNoCommandLineTools
+        {$ELSE}Format(rsGitMissingLinux, [Min]){$ENDIF};
+    gcNoCommandLineTools:
+      Result := rsGitNoCommandLineTools;
+    gcOld:
+      Result := Format(rsGitOld, [GitExecutable, Version, Min]) + LineEnding + LineEnding +
+        {$IF DEFINED(WINDOWS)}rsGitOldWindows{$ELSEIF DEFINED(DARWIN)}rsGitOldMac
+        {$ELSE}rsGitOldLinux{$ENDIF};
+  else
+    Result := '';
+  end;
 end;
 
 function ReadAll(Stream: TInputPipeStream; Into: TStream): Boolean;
@@ -129,18 +324,8 @@ begin
 end;
 
 function GitAtLeast(Major, Minor: Integer): Boolean;
-var
-  V: string;
-  Parts: TStringArray;
 begin
-  { "git version 2.43.0" (Windows adds ".windows.1") }
-  V := Trim(RunGit(GetCurrentDir, ['--version']).Output);
-  V := Copy(V, LastDelimiter(' ', V) + 1, MaxInt);
-  Parts := V.Split(['.']);
-  if Length(Parts) < 2 then
-    Exit(False);
-  Result := (StrToIntDef(Parts[0], 0) > Major) or
-    ((StrToIntDef(Parts[0], 0) = Major) and (StrToIntDef(Parts[1], 0) >= Minor));
+  Result := VersionAtLeast(GitVersion, Major, Minor);
 end;
 
 function RunGitEnv(const WorkDir: string; const Args, Env: array of string): TGitResult;

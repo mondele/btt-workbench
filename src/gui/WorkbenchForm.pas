@@ -111,6 +111,7 @@ type
     procedure FindClick(Sender: TObject);
     procedure DoFind(Index: Integer);
     procedure AutoFind(Data: PtrInt);
+    procedure CheckGitAtStart(Data: PtrInt);
     { After options arrive from the command line: Find if a checklist has
       nothing checked yet (its check could only complain), else Check. }
     procedure AutoStart(Module: TWBModule; Options: TStrings);
@@ -138,7 +139,7 @@ var
 implementation
 
 uses
-  WBI18n, WBVersion;
+  WBI18n, WBVersion, WBGitWarning;
 
 resourcestring
   rsAppTitle = 'BTT Workbench';
@@ -239,6 +240,13 @@ begin
   FLogQueue := TStringList.Create;
   OnCloseQuery := @FormCloseQuery;
   BuildUI;
+  { Once the window is up: a warning if git is missing or too old. }
+  Application.QueueAsyncCall(@CheckGitAtStart, 0);
+end;
+
+procedure TWorkbenchForm.CheckGitAtStart(Data: PtrInt);
+begin
+  WarnAboutGitIfNeeded(Self);
 end;
 
 destructor TWorkbenchForm.Destroy;

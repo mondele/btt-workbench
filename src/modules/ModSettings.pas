@@ -8,7 +8,9 @@ unit ModSettings;
     its bundled source texts are used to check chunking (ModProjects).
   --data-dir: BTT-Writer's data folder (the one holding targetTranslations
     and library), used by every module that defaults to BTT-Writer's data.
-  --clear forgets both before applying any new value. With no options it
+  --hide-git-warning / --show-git-warning: the warning shown when git is
+    missing or older than 2.38 (WBGit.CheckGit).
+  --clear forgets both locations before applying any new value. With no options it
   only shows the current settings and where each comes from. Saved in
   WBSettings' ini file. }
 
@@ -30,7 +32,7 @@ type
 implementation
 
 uses
-  WBSettings, WBDataPaths;
+  WBSettings, WBDataPaths, WBGit;
 
 resourcestring
   rsTitle = 'Settings';
@@ -45,6 +47,17 @@ resourcestring
   rsOptClear = 'Forget saved settings';
   rsOptClearHelp = 'Go back to finding BTT-Writer and its data by themselves';
   rsCleared = 'Saved settings forgotten.';
+  rsOptHideGitWarning = 'Hide the Git warning';
+  rsOptHideGitWarningHelp = 'Stop warning when Git is missing or older than 2.38';
+  rsOptShowGitWarning = 'Show the Git warning';
+  rsOptShowGitWarningHelp = 'Warn again when Git is missing or older than 2.38';
+  rsBothGitWarning = 'Choose either hiding or showing the Git warning, not both. Nothing saved.';
+  rsGitLine = 'Git: %s (version %s, %s)';
+  rsGitNone = 'Git: not found';
+  rsGitFromBundled = 'the one installed with BTT Workbench';
+  rsGitFromPath = 'found on the PATH';
+  rsGitWarningOn = 'Git warning: shown when Git is missing or too old';
+  rsGitWarningOff = 'Git warning: hidden';
   rsNoSources = 'No BTT-Writer source texts (.tsrc files) found in %s. Choose ' +
     'the folder BTT-Writer is installed in. Nothing saved.';
   rsNoDataDir = 'Not a folder: %s. Nothing saved.';
@@ -100,14 +113,19 @@ begin
   Result := [
     OptionDef('btt-writer', okDirectory, False, False, rsOptBttWriter, rsOptBttWriterHelp),
     OptionDef('data-dir', okDirectory, False, False, rsOptDataDir, rsOptDataDirHelp),
-    OptionDef('clear', okFlag, False, False, rsOptClear, rsOptClearHelp)];
+    OptionDef('clear', okFlag, False, False, rsOptClear, rsOptClearHelp),
+    OptionDef('hide-git-warning', okFlag, False, False, rsOptHideGitWarning,
+      rsOptHideGitWarningHelp),
+    OptionDef('show-git-warning', okFlag, False, False, rsOptShowGitWarning,
+      rsOptShowGitWarningHelp)];
 end;
 
 function TSettingsModule.Execute(Options: TStrings; Reporter: TWBReporter): Integer;
 var
   Install, DataDir, Sources, Saved, Origin, Env: string;
   Found, Others: TStringArray;
-  F: string;
+  F, GitVer: string;
+  Check: TGitCheck;
 begin
   Result := 1;
   Install := Trim(Options.Values['btt-writer']);
@@ -122,6 +140,11 @@ begin
   if (DataDir <> '') and not DirectoryExists(DataDir) then
   begin
     Reporter.Error(Format(rsNoDataDir, [DataDir]));
+    Exit;
+  end;
+  if OptionIsSet(Options, 'hide-git-warning') and OptionIsSet(Options, 'show-git-warning') then
+  begin
+    Reporter.Error(rsBothGitWarning);
     Exit;
   end;
 
@@ -140,7 +163,12 @@ begin
       Reporter.Warn(Format(rsNoTargetTranslations, [DataDir]));
     SetSetting(SetBttWriterData, DataDir);
   end;
-  if (Install <> '') or (DataDir <> '') then
+  if OptionIsSet(Options, 'hide-git-warning') then
+    SetGitWarningOn(False);
+  if OptionIsSet(Options, 'show-git-warning') then
+    SetGitWarningOn(True);
+  if (Install <> '') or (DataDir <> '') or OptionIsSet(Options, 'hide-git-warning') or
+     OptionIsSet(Options, 'show-git-warning') then
     Reporter.Info(rsSaved);
 
   Reporter.Info(Format(rsSettingsFile, [SettingsFile]));
@@ -173,6 +201,28 @@ begin
   else
     Reporter.Info(Format(rsSources, [ExcludeTrailingPathDelimiter(Sources), Origin,
       CountTsrc(Sources)]));
+
+  { Git: which one, and whether it will do. }
+  Check := CheckGit(GitVer);
+  if Check in [gcMissing, gcNoCommandLineTools] then
+    Reporter.Warn(rsGitNone)
+  else
+  begin
+    F := GitSource;
+    if F = 'bundled' then
+      Origin := rsGitFromBundled
+    else if F = 'PATH' then
+      Origin := rsGitFromPath
+    else
+      Origin := Format(rsFromEnv, [F]);
+    Reporter.Info(Format(rsGitLine, [GitExecutable, GitVer, Origin]));
+  end;
+  if Check <> gcOK then
+    Reporter.Warn(GitCheckMessage(Check, GitVer));
+  if GitWarningOn then
+    Reporter.Info(rsGitWarningOn)
+  else
+    Reporter.Info(rsGitWarningOff);
 
   Found := FindBttWriterInstalls;
   Others := nil;

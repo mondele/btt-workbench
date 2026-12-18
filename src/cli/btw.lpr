@@ -24,7 +24,7 @@ uses
   {$ENDIF}
   Classes, SysUtils,
   {$IFDEF UNIX}termio,{$ENDIF}{$IFDEF WINDOWS}Windows,{$ENDIF}
-  WBReporter, WBModule, WBCommandLine, WBI18n, WBVersion, WBAllModules;
+  WBReporter, WBModule, WBCommandLine, WBI18n, WBVersion, WBGit, WBAllModules;
 
 resourcestring
   rsUsage =
@@ -44,6 +44,7 @@ resourcestring
   rsItemCount = '%d item(s).';
   rsWarningPrefix = 'warning: ';
   rsErrorPrefix = 'error: ';
+  rsHideGitWarning = '(To stop this warning: btw settings --hide-git-warning)';
 
 type
   TConsoleReporter = class(TWBReporter)
@@ -263,6 +264,16 @@ begin
   end;
 end;
 
+procedure WarnAboutGit(Reporter: TWBReporter);
+var
+  Check: TGitCheck;
+  Version: string;
+begin
+  Check := CheckGit(Version);
+  if Check <> gcOK then
+    Reporter.Warn(GitCheckMessage(Check, Version) + LineEnding + rsHideGitWarning);
+end;
+
 function RunModule(M: TWBModule; Args: TStrings): Integer;
 var
   Options: TStringList;
@@ -280,6 +291,9 @@ begin
     PromptPasswords(M, Options);
     if not M.ValidateOptions(Options, Reporter) then
       Exit(2);
+    { settings shows the git check itself. }
+    if (M.Id <> 'settings') and GitWarningOn then
+      WarnAboutGit(Reporter);
     Result := M.Execute(Options, Reporter);
   finally
     Reporter.Free;

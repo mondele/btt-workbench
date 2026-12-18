@@ -23,7 +23,12 @@ Linux without Apple's SDK.
 - git: the Xcode Command Line Tools git (`/usr/bin/git`, Apple Git 2.39
   or later) meets the 2.38 minimum. A GUI app started from Finder gets a
   short PATH (`/usr/bin:/bin:/usr/sbin:/sbin`), so Homebrew's git is not
-  seen there; `/usr/bin/git` is.
+  seen there; `/usr/bin/git` is. Until the Command Line Tools are
+  installed, `/usr/bin/git` is only a stub that pops up Apple's installer,
+  so `WBGit.CheckGit` asks `xcode-select -p` first; the start-up warning
+  (`WBGitWarning`) then offers "Install Command Line Tools", which runs
+  `xcode-select --install`. An older git there gets the advice to update
+  the Command Line Tools in Software Update.
 
 ## Decisions (2026-10-28)
 
