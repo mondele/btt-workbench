@@ -27,6 +27,43 @@ begin
   R.Free;
 end;
 
+{$IFDEF DARWIN}
+{ macOS: /usr/bin/git is Apple's installer stub until the Command Line
+  Tools are in; xcode-select -p says whether they are. Both are scripts
+  here (AppleGitStub, XcodeSelect), so no Apple dialog ever opens. }
+procedure TestCommandLineTools(const Root, Fake: string);
+var
+  Tool, Log, Version: string;
+begin
+  Tool := Root + 'xcode-select';
+  Log := Root + 'xcode-select.log';
+  DeleteFile(Log);
+  AppleGitStub := Fake;
+  XcodeSelect := Tool;
+  try
+    WriteFileText(Tool, '#!/bin/sh'#10'echo "$@" >> "' + Log + '"'#10 +
+      'if [ "$1" = "-p" ]; then exit 2; fi'#10'exit 0'#10);
+    FpChmod(Tool, &755);
+    Check(CheckGit(Version) = gcNoCommandLineTools,
+      'macOS: no Command Line Tools is reported as such');
+    Check(Pos('xcode-select --install', GitCheckMessage(gcNoCommandLineTools, '')) > 0,
+      '... and the message says how to install them');
+    Check(ReadFileText(Log) = '-p'#10, '... asked xcode-select -p, without running the git stub');
+    RequestCommandLineTools;
+    Check(ReadFileText(Log) = '-p'#10'--install'#10,
+      'macOS: the install button runs xcode-select --install');
+    WriteFileText(Tool, '#!/bin/sh'#10'echo /Library/Developer/CommandLineTools'#10);
+    Check((CheckGit(Version) = gcOK) and (Version = '2.39.5'),
+      'macOS: with the Command Line Tools, their git is checked as usual');
+    Check(Pos('Software Update', GitCheckMessage(gcOld, '2.30.0')) > 0,
+      'macOS: an old git gets the advice to update the Command Line Tools');
+  finally
+    AppleGitStub := '/usr/bin/git';
+    XcodeSelect := '/usr/bin/xcode-select';
+  end;
+end;
+{$ENDIF}
+
 procedure TestGitCheck(const Root: string);
 var
   Output, Version: string;
@@ -71,6 +108,9 @@ begin
       'settings shows the warning about an old git');
     WriteFileText(Fake, '#!/bin/sh'#10'echo "git version 2.39.5 (Apple Git-154)"'#10);
     Check((CheckGit(Version) = gcOK) and (Version = '2.39.5'), 'Apple''s git 2.39 will do');
+    {$ENDIF}
+    {$IFDEF DARWIN}
+    TestCommandLineTools(Root, Fake);
     {$ENDIF}
   finally
     GitExecutableOverride := '';

@@ -61,6 +61,13 @@ var
   GitExecutableOverride: string = '';
 
 {$IFDEF DARWIN}
+var
+  { The git that is only Apple's installer stub until the Command Line
+    Tools are installed, and the program that says whether they are. Tests
+    point them at scripts of their own. }
+  AppleGitStub: string = '/usr/bin/git';
+  XcodeSelect: string = '/usr/bin/xcode-select';
+
 { Asks macOS to install the Command Line Tools (its own dialog). }
 procedure RequestCommandLineTools;
 {$ENDIF}
@@ -188,15 +195,15 @@ var
 begin
   { /usr/bin/git is a stub until the Command Line Tools (or Xcode) are
     installed; running it pops up Apple's installer, so ask xcode-select. }
-  Result := (GitExecutable = '/usr/bin/git') and
-    not RunCommand('/usr/bin/xcode-select', ['-p'], Output, [poNoConsole]);
+  Result := (GitExecutable = AppleGitStub) and
+    not RunCommand(XcodeSelect, ['-p'], Output, [poNoConsole]);
 end;
 
 procedure RequestCommandLineTools;
 var
   Output: string;
 begin
-  RunCommand('/usr/bin/xcode-select', ['--install'], Output, [poNoConsole]);
+  RunCommand(XcodeSelect, ['--install'], Output, [poNoConsole]);
 end;
 {$ENDIF}
 
